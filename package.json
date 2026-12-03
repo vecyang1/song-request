@@ -1,6 +1,6 @@
 {
   "name": "song-request",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Live busking QR song-request & performer stage companion H5 with daylight-first dual themes, fair round-robin queue, ChordPro transposer, and private guitar sheet viewer",
   "main": "server.js",

@@ -182,9 +182,13 @@
 
   function renderLiveStrip() {
     var np = state.nowPlaying;
-    var waitN = state.waitingCount || 0;
+    var qList = state.queue || [];
+    var waitN = qList.length || state.waitingCount || 0;
     var mine = state.mine || [];
+    var hasQ = !np && waitN > 0 && qList[0];
+
     $('now').classList.toggle('playing', !!np);
+    $('now').classList.toggle('has-queue', !!hasQ);
 
     var badge = $('openBadge');
     badge.hidden = !!np;
@@ -194,9 +198,6 @@
     }
 
     $('nowEq').hidden = !np;
-    $('nowIdle').hidden = !!np;
-    $('nowTitle').hidden = !np;
-    $('nowSub').hidden = !np;
 
     var myRankPill = $('myRankPill');
     var firstMine = mine[0] || null;
@@ -209,26 +210,48 @@
       myRankPill.hidden = true;
     }
 
-    var waitPill = $('waitPill');
-    if (waitN > 0 && np) {
-      waitPill.hidden = false;
-      waitPill.textContent = I18N.t('waitAhead', { n: waitN });
-    } else {
-      waitPill.hidden = true;
-    }
+    var viewHint = $('viewQueueHint');
+    var connEl = $('conn');
 
     if (np) {
-      $('nowTitle').textContent = np.title;
-      var parts = [];
-      if (np.artist) parts.push(np.artist);
-      if (np.requester || np.nickname) {
-        parts.push(I18N.t('requestedBy', { name: np.requester || np.nickname }));
+      $('nowIdle').hidden = true;
+      $('nowTitle').hidden = false;
+      $('nowTitle').textContent = I18N.t('nowPlayingBar', { title: np.title });
+      viewHint.hidden = false;
+      connEl.hidden = true;
+
+      var subLeft = '';
+      if (qList[0]) {
+        subLeft = I18N.t('upNextSummary', { title: qList[0].title, n: waitN });
+      } else {
+        var parts = [];
+        if (np.artist) parts.push(np.artist);
+        if (np.requester || np.nickname) parts.push(I18N.t('requestedBy', { name: np.requester || np.nickname }));
+        subLeft = parts.join(' · ');
       }
-      $('nowArtist').textContent = parts.join(' · ');
+      $('nowSub').hidden = !subLeft;
+      $('nowArtist').textContent = subLeft;
+      $('nowSubRight').textContent = '';
+    } else if (hasQ) {
+      $('nowIdle').hidden = true;
+      $('nowTitle').hidden = false;
+      $('nowTitle').textContent = I18N.t('upNextBar', { title: qList[0].title });
+      viewHint.hidden = false;
+      connEl.hidden = true;
+
+      $('nowSub').hidden = false;
+      var qSubParts = [];
+      if (qList[0].artist) qSubParts.push(qList[0].artist);
+      qSubParts.push(I18N.t('queueTotalSummary', { n: waitN }));
+      $('nowArtist').textContent = qSubParts.join(' · ');
+      $('nowSubRight').textContent = connected ? I18N.t('connected') : I18N.t('reconnecting');
     } else {
-      $('nowIdle').textContent = state.accepting
-        ? (waitN > 0 ? I18N.t('waitAhead', { n: waitN }) : I18N.t('nowIdleOpen'))
-        : I18N.t('nowIdlePaused');
+      $('nowIdle').hidden = false;
+      $('nowTitle').hidden = true;
+      $('nowSub').hidden = true;
+      viewHint.hidden = true;
+      connEl.hidden = false;
+      $('nowIdle').textContent = I18N.t(state.accepting ? 'nowIdleOpen' : 'nowIdlePaused');
     }
   }
 
@@ -256,6 +279,7 @@
     var nowBox = $('pubNowBox');
     nowBox.textContent = '';
     var np = state.nowPlaying;
+    var qList = state.queue || [];
     var myTag = state.ownerTag || '';
 
     if (np) {
@@ -281,6 +305,10 @@
       if (np.note || np.message) parts.push(np.note || np.message);
       card.appendChild(el('div', 'item-sub', parts.join(' · ')));
       nowBox.appendChild(card);
+    } else if (qList.length > 0) {
+      var ready = el('div', 'stage-ready-card tabular');
+      ready.appendChild(el('span', '', I18N.t('stageReadyLine', { title: qList[0].title })));
+      nowBox.appendChild(ready);
     } else {
       var emptyNow = el('div', 'empty');
       emptyNow.appendChild(el('span', '', I18N.t('queueIdleEmpty')));
@@ -291,7 +319,6 @@
       nowBox.appendChild(emptyNow);
     }
 
-    var qList = state.queue || [];
     $('pubQueueCount').textContent = I18N.t('songCountUnit', { n: qList.length });
     var box = $('pubQueueList');
     box.textContent = '';
@@ -434,13 +461,39 @@
       nrBtn.textContent = trimmed ? I18N.t('noResultWishBtn', { q: trimmed }) : I18N.t('wishTrigger');
     }
 
+    var nowSongId = state.nowPlaying ? state.nowPlaying.songId : '';
+    var myTag = state.ownerTag || '';
+    var queuedBySong = {};
+    (state.queue || []).forEach(function (q) {
+      if (!q.songId) return;
+      var qIsMine = !!(myTag && q.ownerTag === myTag);
+      if (!queuedBySong[q.songId]) {
+        queuedBySong[q.songId] = { position: q.position, isMine: qIsMine };
+      } else if (qIsMine && !queuedBySong[q.songId].isMine) {
+        queuedBySong[q.songId] = { position: q.position, isMine: true };
+      }
+    });
+
     shown.forEach(function (s) {
       var picked = myStatus(s.id);
       var btn = el('button', 'song-row' + (picked ? ' picked' : ''));
       btn.type = 'button';
 
       var meta = el('div', 'item-body');
-      meta.appendChild(el('div', 'item-title', s.title));
+      var titleRow = el('div', 'item-title');
+      titleRow.appendChild(el('span', '', s.title));
+      if (nowSongId && s.id === nowSongId) {
+        titleRow.appendChild(el('span', 'catalog-q-pill is-live', I18N.t('catalogPlayingPill')));
+      } else if (queuedBySong[s.id]) {
+        var qInfo = queuedBySong[s.id];
+        if (qInfo.isMine) {
+          titleRow.appendChild(el('span', 'catalog-q-pill is-mine tabular', I18N.t('catalogMinePill', { n: qInfo.position })));
+        } else {
+          titleRow.appendChild(el('span', 'catalog-q-pill tabular', I18N.t('catalogQueuedPill', { n: qInfo.position })));
+        }
+      }
+      meta.appendChild(titleRow);
+
       var subParts = [];
       if (s.artist) subParts.push(s.artist);
       if (s.tag && activeTag === '__ALL__') subParts.push(I18N.tagLabel(s.tag));
@@ -449,10 +502,8 @@
 
       if (picked) {
         var isPlaying = picked.status === 'playing';
-        var pillTxt = isPlaying
-          ? I18N.t('actionPlaying')
-          : (picked.position ? I18N.t('actionPicked', { n: picked.position }) : I18N.t('actionPickedSimple'));
-        btn.appendChild(el('span', 'song-state-pill tabular' + (isPlaying ? ' playing' : ''), pillTxt));
+        var pillTxt = isPlaying ? I18N.t('actionPlaying') : I18N.t('actionPickedSimple');
+        btn.appendChild(el('span', 'song-state-pill' + (isPlaying ? ' playing' : ''), pillTxt));
         btn.disabled = true;
       } else {
         var hit = el('span', 'song-add-hit');

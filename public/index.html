@@ -47,17 +47,18 @@
       <div class="live-strip-main">
         <span id="openBadge" class="pill pill-ok" data-i18n="openBadge">开放中</span>
         <span class="eq" id="nowEq" hidden aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="live-strip-idle" id="nowIdle" data-i18n="nowIdleOpen">空闲，点完即唱</span>
+        <span class="live-strip-idle" id="nowIdle" data-i18n="nowIdleOpen">暂未排队</span>
         <span class="live-strip-title" id="nowTitle" hidden></span>
       </div>
       <div class="live-strip-right">
         <span class="pill pill-accent tabular" id="myRankPill" hidden></span>
-        <span class="pill tabular" id="waitPill" hidden></span>
+        <span class="live-strip-link" id="viewQueueHint" hidden data-i18n="viewQueueLink">查看排队 ›</span>
         <span class="conn" id="conn"><span class="conn-dot"></span><span id="connText" data-i18n="connected">实时</span></span>
       </div>
     </div>
     <div class="live-strip-sub" id="nowSub" hidden>
       <span id="nowArtist"></span>
+      <span class="tabular" id="nowSubRight"></span>
     </div>
   </button>
 

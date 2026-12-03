@@ -1113,10 +1113,17 @@ function streamFile(req, res, target, contentTypeOverride, extraHeaders = {}) {
         return;
       }
     }
+    const etag = `W/"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
+    if (!range && req && req.headers && req.headers['if-none-match'] === etag && extraHeaders['Cache-Control'] === 'no-cache') {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
+      res.end();
+      return;
+    }
     res.writeHead(200, {
       'Content-Type': contentType,
       'Content-Length': stat.size,
       'Accept-Ranges': 'bytes',
+      ETag: etag,
       'Cache-Control': extraHeaders['Cache-Control'] || 'no-cache',
       ...extraHeaders,
     });
@@ -1125,6 +1132,43 @@ function streamFile(req, res, target, contentTypeOverride, extraHeaders = {}) {
       return;
     }
     fs.createReadStream(target).pipe(res);
+  });
+}
+
+const VERSIONED_ASSETS = new Set([
+  '/tokens.css',
+  '/style.css',
+  '/theme.js',
+  '/i18n.js',
+  '/chordpro.js',
+  '/app.js',
+  '/host.js',
+]);
+
+function injectAssetVersions(html) {
+  const v = encodeURIComponent(PKG_VERSION);
+  return html.replace(
+    /(href|src)="(\/(?:tokens\.css|style\.css|theme\.js|i18n\.js|chordpro\.js|app\.js|host\.js))"/g,
+    `$1="$2?v=${v}"`
+  );
+}
+
+function serveHtmlWithAssetVersions(req, res, target, extraHeaders = {}) {
+  fs.readFile(target, 'utf8', (err, raw) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('404 Not Found');
+      return;
+    }
+    const html = injectAssetVersions(raw);
+    const body = Buffer.from(html, 'utf8');
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': body.length,
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      ...extraHeaders,
+    });
+    res.end(req && req.method === 'HEAD' ? undefined : body);
   });
 }
 
@@ -1154,8 +1198,16 @@ function serveStatic(req, res, url, pathname) {
     json(res, 403, { error: 'forbidden' });
     return;
   }
+  if (rel === '/index.html' || rel === '/host.html') {
+    serveHtmlWithAssetVersions(req, res, target, extraHeaders);
+    return;
+  }
   if (pathname.startsWith('/vendor/')) {
     extraHeaders['Cache-Control'] = 'public, max-age=86400';
+  } else if (VERSIONED_ASSETS.has(pathname)) {
+    extraHeaders['Cache-Control'] = url.searchParams.has('v')
+      ? 'public, max-age=31536000, immutable'
+      : 'no-cache';
   }
   streamFile(req, res, target, null, extraHeaders);
 }

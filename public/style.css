@@ -234,6 +234,58 @@ a:focus-visible {
   background: linear-gradient(180deg, var(--live-soft) 0%, var(--surface-1) 85%);
 }
 
+.live-strip.has-queue {
+  border-color: var(--border-accent);
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface-1) 85%);
+}
+
+.live-strip-link {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.stage-ready-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  font-weight: 600;
+  margin-bottom: var(--space-3);
+}
+
+.catalog-q-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.catalog-q-pill.is-mine {
+  background: var(--accent-soft);
+  border-color: var(--border-accent);
+  color: var(--accent-text);
+}
+
+.catalog-q-pill.is-live {
+  background: var(--live-soft);
+  border-color: var(--border-live);
+  color: var(--live-text);
+}
+
 .live-strip-row {
   display: flex;
   align-items: center;

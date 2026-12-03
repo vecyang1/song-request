@@ -165,11 +165,11 @@ try {
   const hRes = await fetch(`${BASE}/health`);
   const hJson = await hRes.json();
   ok(
-    'GET /health returns 200 with v2.0.0 schema',
+    'GET /health returns 200 with v2.0.1 schema',
     hRes.status === 200 &&
       hJson.ok === true &&
       hJson.service === 'song-request' &&
-      hJson.version === '2.0.0' &&
+      hJson.version === '2.0.1' &&
       typeof hJson.uptimeSec === 'number' &&
       typeof hJson.clients === 'number' &&
       typeof hJson.accepting === 'boolean',
@@ -196,6 +196,32 @@ try {
     const t = await r.text();
     ok(`GET ${p}`, r.status === 200 && t.includes(marker), `status=${r.status}`);
   }
+
+  const idxRes = await fetch(BASE + '/');
+  const idxHtml = await idxRes.text();
+  ok('GET / injects ?v=2.0.1 onto CSS/JS and sets no-store Cache-Control',
+    idxRes.status === 200 &&
+      idxHtml.includes('/app.js?v=2.0.1') &&
+      idxHtml.includes('/tokens.css?v=2.0.1') &&
+      (idxRes.headers.get('cache-control') || '').includes('no-store')
+  );
+
+  const hostHtmlRes = await fetch(BASE + '/host');
+  const hostHtml = await hostHtmlRes.text();
+  ok('GET /host injects ?v=2.0.1 onto host.js and chordpro.js',
+    hostHtmlRes.status === 200 &&
+      hostHtml.includes('/host.js?v=2.0.1') &&
+      hostHtml.includes('/chordpro.js?v=2.0.1')
+  );
+
+  const unvJs = await fetch(BASE + '/app.js');
+  const verJs = await fetch(BASE + '/app.js?v=2.0.1');
+  ok('Unversioned /app.js returns Cache-Control: no-cache + ETag',
+    unvJs.status === 200 && unvJs.headers.get('cache-control') === 'no-cache' && !!unvJs.headers.get('etag')
+  );
+  ok('Versioned /app.js?v=2.0.1 returns immutable Cache-Control',
+    verJs.status === 200 && (verJs.headers.get('cache-control') || '').includes('immutable')
+  );
 
   const cmapRes = await fetch(`${BASE}/vendor/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap`);
   ok('Vendored CJK cmap serves 200', cmapRes.status === 200);
