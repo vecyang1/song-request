@@ -673,7 +673,7 @@ a:focus-visible {
 }
 
 .search-box.has-count .input {
-  padding-right: 76px;
+  padding-right: 112px;
 }
 
 .input::placeholder,
@@ -1258,6 +1258,55 @@ a:focus-visible {
   background: var(--danger-soft);
   border-color: var(--border-danger);
   color: var(--danger-text);
+}
+
+/* Floating Back-to-Top Button (Page & Stage Companion) */
+.back-top-btn {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-bar);
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-bar);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: opacity var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out),
+              background-color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+
+.back-top-btn.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.back-top-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-accent);
+}
+
+.back-top-btn.stage-fab {
+  position: absolute;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+
+.back-top-btn.stage-fab.no-bar {
+  bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
 }
 
 /* ── Host Collapsible Observability Strip ── */

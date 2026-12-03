@@ -65,6 +65,7 @@
   <nav class="tabs" id="audTabs" role="tablist">
     <button class="tab active" type="button" role="tab" data-aud-tab="catalog" aria-selected="true">
       <span data-i18n="audTabCatalog">点歌单</span>
+      <span class="tab-count tabular" id="audCatalogBadge" hidden></span>
     </button>
     <button class="tab" type="button" role="tab" data-aud-tab="queue" aria-selected="false">
       <span data-i18n="audTabQueue">当前排队</span>
@@ -200,6 +201,14 @@
     </div>
   </div>
 </div>
+
+<button class="back-top-btn tabular" id="backTopBtn" type="button" data-i18n-aria="backToTopAria" aria-label="回到顶部">
+  <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="12" y1="19" x2="12" y2="5"></line>
+    <polyline points="5 12 12 5 19 12"></polyline>
+  </svg>
+  <span id="backTopLabel" data-i18n="backToTopShort">顶部</span>
+</button>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

@@ -77,6 +77,7 @@
   var lastHostTipKey = '';
   var settingsHydrated = false;
   var obsOpen = false;
+  var activeHostTab = 'queue';
 
   // Stage Companion state
   var stageOpen = false;
@@ -516,7 +517,12 @@
              I18N.tagLabel(s.tag || '').toLowerCase().indexOf(kw) !== -1;
     });
 
-    $('songCount').textContent = I18N.t('songCountUnit', { n: list.length });
+    var totalAll = (state.songs || []).length;
+    var enabledAll = (state.songs || []).filter(function (s) { return s.enabled !== false; }).length;
+    var isFiltered = !!kw || visFilter !== 'all';
+    $('songCount').textContent = isFiltered
+      ? I18N.t('hostSongFiltered', { shown: list.length, total: totalAll })
+      : I18N.t('hostSongTotal', { total: totalAll, enabled: enabledAll });
     box.hidden = list.length === 0;
     $('songEmpty').hidden = list.length !== 0;
 
@@ -750,6 +756,33 @@
     }
   }
 
+  function renderBackTop() {
+    var btn = $('backTopBtn');
+    var lbl = $('backTopLabel');
+    if (btn && lbl) {
+      var totalSongs = (state.songs || []).length;
+      if (activeHostTab === 'songs' && totalSongs > 0) {
+        lbl.textContent = I18N.t('backToTopCount', { n: totalSongs });
+      } else {
+        lbl.textContent = I18N.t('backToTopShort');
+      }
+      var visible = !stageOpen && !$('app').hidden && (window.scrollY || window.pageYOffset || 0) > 240;
+      btn.classList.toggle('show', visible);
+      btn.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      btn.tabIndex = visible ? 0 : -1;
+    }
+    var sBtn = $('stageBackTopBtn');
+    var sLbl = $('stageBackTopLabel');
+    if (sBtn && sLbl) {
+      sLbl.textContent = I18N.t('backToTopShort');
+      sBtn.classList.toggle('no-bar', stageActiveTab !== 'lyrics');
+      var stageVisible = stageOpen && ($('stageBody').scrollTop || 0) > 240;
+      sBtn.classList.toggle('show', stageVisible);
+      sBtn.setAttribute('aria-hidden', stageVisible ? 'false' : 'true');
+      sBtn.tabIndex = stageVisible ? 0 : -1;
+    }
+  }
+
   function switchStageTab(tabName) {
     stageActiveTab = tabName;
     if (tabName !== 'lyrics') stopAutoScroll();
@@ -764,6 +797,7 @@
     $('stagePaneEdit').hidden = tabName !== 'edit';
     $('stageThumbBar').hidden = tabName !== 'lyrics';
     if (tabName === 'sheets') renderStageSheets();
+    renderBackTop();
   }
 
   function renderStageLiveHeader() {
@@ -1165,6 +1199,7 @@
     loadSongScrollSpeed(songId);
     $('stageOverlay').hidden = false;
     $('stageBody').scrollTop = 0;
+    renderBackTop();
     acquireWakeLock();
 
     apiFetch('/api/songs/' + encodeURIComponent(songId))
@@ -1199,6 +1234,7 @@
     stageQueueId = null;
     stageSongDetail = null;
     $('stageOverlay').hidden = true;
+    renderBackTop();
   }
 
   function uploadStageSheets(files) {
@@ -1249,6 +1285,7 @@
     renderSongs();
     renderWishlist();
     renderTipManager();
+    renderBackTop();
     if (stageOpen && stageSongDetail) {
       renderStageMetaHeader();
       renderStageLiveHeader();
@@ -1265,6 +1302,7 @@
     renderSongs();
     renderWishlist();
     renderTipManager();
+    renderBackTop();
     if (stageOpen) renderStageLiveHeader();
   }
 
@@ -1596,6 +1634,7 @@
 
   Array.prototype.forEach.call(document.querySelectorAll('#hostTabs .tab'), function (tab) {
     tab.addEventListener('click', function () {
+      activeHostTab = tab.dataset.tab || 'queue';
       Array.prototype.forEach.call(document.querySelectorAll('#hostTabs .tab'), function (t) {
         t.classList.remove('active');
         t.setAttribute('aria-selected', 'false');
@@ -1606,6 +1645,7 @@
         $('tab-' + name).hidden = name !== tab.dataset.tab;
       });
       if (tab.dataset.tab === 'qr') loadQr();
+      renderBackTop();
     });
   });
 
@@ -1668,6 +1708,18 @@
   });
   $('stageBody').addEventListener('touchstart', stopAutoScroll, { passive: true });
   $('stageBody').addEventListener('wheel', stopAutoScroll, { passive: true });
+  $('stageBody').addEventListener('scroll', renderBackTop, { passive: true });
+  window.addEventListener('scroll', renderBackTop, { passive: true });
+
+  $('backTopBtn').addEventListener('click', function () {
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  });
+  $('stageBackTopBtn').addEventListener('click', function () {
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('stageBody').scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+  });
+  renderBackTop();
 
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && stageOpen) acquireWakeLock();
