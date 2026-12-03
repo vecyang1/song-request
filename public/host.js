@@ -1141,7 +1141,7 @@
     var badge = $('stageKeyBadge');
     var metaParts = [];
     if (song.keyNote) metaParts.push(song.keyNote);
-    if (song.bpm) metaParts.push(song.bpm + ' BPM');
+    if (song.bpm) metaParts.push(/bpm/i.test(song.bpm) ? song.bpm : song.bpm + ' BPM');
     if (metaParts.length) {
       badge.hidden = false;
       badge.textContent = metaParts.join(' · ');
