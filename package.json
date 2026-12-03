@@ -1,8 +1,8 @@
 {
   "name": "song-request",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "路演现场扫码点歌 H5：观众端 + 主持人控制台，SSE 实时同步",
+  "description": "Live busking QR song-request H5 with tri-lingual UI, session-authenticated host console, singer key/capo teleprompter, and SSE sync",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

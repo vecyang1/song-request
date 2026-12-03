@@ -3,126 +3,268 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0910">
-<title>主持人控制台 · 扫码点歌</title>
+<meta name="color-scheme" content="dark">
+<title>主持人控制台</title>
+<link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <div class="wrap wrap-wide">
 
-  <header class="top" style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
-    <div>
-      <h1><span class="emoji">🎛</span><span class="grad">主持人控制台</span></h1>
-      <p class="sub">观众扫码点歌后，队列会实时出现在这里</p>
+  <header class="topbar topbar-host">
+    <div class="brand">
+      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="4" y1="21" x2="4" y2="14"></line>
+        <line x1="4" y1="10" x2="4" y2="3"></line>
+        <line x1="12" y1="21" x2="12" y2="12"></line>
+        <line x1="12" y1="8" x2="12" y2="3"></line>
+        <line x1="20" y1="21" x2="20" y2="16"></line>
+        <line x1="20" y1="12" x2="20" y2="3"></line>
+        <line x1="1" y1="14" x2="7" y2="14"></line>
+        <line x1="9" y1="8" x2="15" y2="8"></line>
+        <line x1="17" y1="16" x2="23" y2="16"></line>
+      </svg>
+      <h1 class="brand-title" data-i18n="brandHost">主持人控制台</h1>
     </div>
-    <span class="conn" id="conn"><span class="dot"></span><span id="connText">已连接</span></span>
+    <div class="top-actions">
+      <span class="conn off" id="conn"><span class="conn-dot"></span><span id="connText" data-i18n="invalidKeyStatus">未登录</span></span>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
+        <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+        <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+      </div>
+      <button class="logout-btn" id="logoutBtn" type="button" hidden data-i18n="logoutBtn">退出</button>
+    </div>
   </header>
 
-  <div id="gate" class="card" hidden>
-    <h3 style="margin:0 0 6px;font-size:17px">需要主持人密钥</h3>
-    <p class="sub" style="margin:0 0 14px">密钥在服务端启动时打印，格式类似 <code>k1a2b3c4d5</code></p>
-    <div class="row">
-      <input type="text" id="gateKey" placeholder="输入主持人密钥" autocomplete="off">
-      <button class="btn-primary" id="gateBtn" type="button" style="flex:0 0 auto">进入</button>
-    </div>
-  </div>
-
-  <div id="app" hidden>
-
-    <div class="stat">
-      <div><div class="n" id="stWait">0</div><div class="l">待唱</div></div>
-      <div><div class="n" id="stDone">0</div><div class="l">已唱</div></div>
-      <div><div class="n" id="stSongs">0</div><div class="l">歌单</div></div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <div class="switch">
-        <div>
-          <div style="font-weight:600;font-size:15px">开放点歌</div>
-          <div class="sub" style="margin-top:2px" id="acceptHint">观众现在可以扫码点歌</div>
-        </div>
-        <button class="toggle on" id="acceptToggle" type="button" aria-label="开放或暂停点歌"></button>
+  <section id="gate" class="card gate-card" hidden>
+    <h2 class="sheet-title" data-i18n="gateTitle">登录主持人控制台</h2>
+    <p class="gate-hint" data-i18n="gateHint">输入主持人密钥以管理队列、歌单和现场配置</p>
+    <form id="loginForm" method="post" action="/api/auth/login">
+      <div class="field">
+        <label for="gateUser" data-i18n="gateUserLabel">账号</label>
+        <input class="input" type="text" id="gateUser" name="username" value="host" autocomplete="username" readonly>
       </div>
-    </div>
+      <div class="field">
+        <label for="gateKey" data-i18n="gatePassLabel">主持人密钥</label>
+        <input class="input" type="password" id="gateKey" name="password" placeholder="输入主持人密钥" data-i18n-placeholder="gatePlaceholder" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-primary full-width" id="gateBtn" type="submit" data-i18n="gateEnter">登录控制台</button>
+    </form>
+  </section>
 
-    <div class="tabs">
-      <button class="tab active" data-tab="queue" type="button">队列</button>
-      <button class="tab" data-tab="songs" type="button">歌单管理</button>
-      <button class="tab" data-tab="qr" type="button">二维码</button>
-    </div>
+  <main id="app" hidden>
+
+    <section class="obs-grid" aria-label="Live metrics">
+      <div class="obs-tile">
+        <div class="obs-val tabular" id="stClients">0</div>
+        <div class="obs-label" data-i18n="statListeners">在线连接</div>
+      </div>
+      <div class="obs-tile">
+        <div class="obs-val tabular" id="stQueue">0</div>
+        <div class="obs-label" data-i18n="statQueue">排队待唱</div>
+      </div>
+      <div class="obs-tile">
+        <div class="obs-val tabular" id="stSongs">0/0</div>
+        <div class="obs-label" data-i18n="statSongs">可点曲目</div>
+      </div>
+      <div class="obs-tile">
+        <div class="obs-val" id="stTip">—</div>
+        <div class="obs-label" data-i18n="statTip">打赏码</div>
+      </div>
+    </section>
+
+    <section class="health-bar" aria-label="Service health">
+      <div class="health-meta">
+        <span class="pill" id="healthPill" data-i18n="healthChecking">检测中</span>
+        <span class="tabular" id="healthUptime">—</span>
+        <span id="healthUrl"></span>
+      </div>
+      <div class="btn-row">
+        <button class="btn-sm" id="probeHealthBtn" type="button" data-i18n="healthProbeBtn">检测健康</button>
+        <button class="btn-sm accent" id="simReqBtn" type="button" data-i18n="simRequestBtn">模拟点歌</button>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="queue" type="button" role="tab" aria-selected="true" data-i18n="tabQueue">队列</button>
+      <button class="tab" data-tab="songs" type="button" role="tab" aria-selected="false" data-i18n="tabSongs">歌单</button>
+      <button class="tab" data-tab="settings" type="button" role="tab" aria-selected="false" data-i18n="tabSettings">设置</button>
+      <button class="tab" data-tab="qr" type="button" role="tab" aria-selected="false" data-i18n="tabQr">二维码</button>
+    </nav>
 
     <section id="tab-queue">
-      <div class="section-title">
-        <span>正在演唱</span>
+      <div class="section-head">
+        <h2 class="section-title" data-i18n="sectionPlaying">正在演唱</h2>
       </div>
       <div id="playingBox"></div>
 
-      <div class="section-title">
-        <span>待唱队列</span>
-        <span class="sub" id="waitHint" style="margin:0"></span>
+      <div class="section-head">
+        <h2 class="section-title" data-i18n="sectionWaiting">待唱队列</h2>
+        <span class="section-meta tabular" id="waitHint"></span>
       </div>
-      <div id="waitBox"></div>
+      <div class="q-list" id="waitBox"></div>
 
-      <div class="section-title">
-        <span>已结束</span>
-        <span style="display:flex;gap:8px">
-          <button class="btn-sm" id="clearDoneBtn" type="button">清空已结束</button>
-          <button class="btn-sm" id="clearAllBtn" type="button">清空全部</button>
-        </span>
+      <div class="section-head">
+        <h2 class="section-title" data-i18n="sectionFinished">已结束</h2>
+        <div class="btn-row">
+          <button class="btn-sm" id="clearDoneBtn" type="button" data-i18n="clearDone">清空已结束</button>
+          <button class="btn-sm danger" id="clearAllBtn" type="button" data-i18n="clearAll">清空全部</button>
+        </div>
       </div>
-      <div id="doneBox"></div>
+      <div class="q-list" id="doneBox"></div>
     </section>
 
     <section id="tab-songs" hidden>
-      <div class="card" style="margin-bottom:14px">
-        <div class="section-title" style="margin-top:0">添加歌曲</div>
-        <div class="field"><label for="newTitle">歌名 *</label><input type="text" id="newTitle" maxlength="60" placeholder="必填"></div>
-        <div class="row">
-          <div class="field" style="flex:1;margin-bottom:0"><label for="newArtist">歌手</label><input type="text" id="newArtist" maxlength="40" placeholder="选填"></div>
-          <div class="field" style="flex:0 0 110px;margin-bottom:0"><label for="newTag">分类</label><input type="text" id="newTag" maxlength="12" placeholder="民谣"></div>
+      <div class="toolbar-stack">
+        <div class="search-box">
+          <svg class="icon search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input class="input" type="search" id="songSearch" placeholder="搜歌名、原唱或调式备注" data-i18n-placeholder="songSearchPlaceholder" autocomplete="off">
         </div>
-        <div style="margin-top:14px"><button class="btn-primary" id="addSongBtn" type="button" style="width:100%">加入歌单</button></div>
+        <div class="toolbar-row">
+          <div class="seg-filter" role="tablist">
+            <button class="seg-btn active" type="button" data-vis="all" aria-selected="true" data-i18n="visAll">全部</button>
+            <button class="seg-btn" type="button" data-vis="enabled" aria-selected="false" data-i18n="visEnabled">可点</button>
+            <button class="seg-btn" type="button" data-vis="hidden" aria-selected="false" data-i18n="visHidden">已隐藏</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn-sm accent" id="openAddSongBtn" type="button" data-i18n="btnNewSong">新增曲目</button>
+            <button class="btn-sm" id="openImportBtn" type="button" data-i18n="btnBatchImport">批量导入</button>
+            <button class="btn-sm" id="exportSongsBtn" type="button" data-i18n="btnExportJson">导出备份</button>
+          </div>
+        </div>
       </div>
-      <div class="section-title"><span>当前歌单</span><span class="sub" id="songCount" style="margin:0"></span></div>
-      <div id="songBox"></div>
+
+      <div class="section-head">
+        <h2 class="section-title" data-i18n="currentSongs">曲目列表</h2>
+        <span class="section-meta tabular" id="songCount"></span>
+      </div>
+      <div class="q-list" id="songBox"></div>
+    </section>
+
+    <section id="tab-settings" hidden>
+      <div class="card switch-card">
+        <div>
+          <div class="switch-title" data-i18n="acceptTitle">开放观众点歌</div>
+          <div class="switch-hint" id="acceptHint" data-i18n="acceptHintOn">观众扫码即可提交点歌</div>
+        </div>
+        <button class="toggle on" id="acceptToggle" type="button" role="switch" aria-checked="true" data-i18n-aria="acceptTitle"></button>
+      </div>
+
+      <div class="card settings-card">
+        <div class="section-head">
+          <h2 class="section-title" data-i18n="stageSettingsTitle">现场展示与规则</h2>
+        </div>
+        <div class="field">
+          <label for="setStageName" data-i18n="fieldStageName">舞台名称</label>
+          <input class="input" type="text" id="setStageName" maxlength="40" placeholder="留空使用默认名称" data-i18n-placeholder="fieldStageNamePh">
+        </div>
+        <div class="field">
+          <label for="setTipPrompt" data-i18n="fieldTipPrompt">打赏卡片引导语</label>
+          <input class="input" type="text" id="setTipPrompt" maxlength="80" placeholder="留空使用默认文案" data-i18n-placeholder="fieldTipPromptPh">
+        </div>
+        <div class="field">
+          <label for="setMaxPending" data-i18n="fieldMaxPending">每人最多同时排几首</label>
+          <input class="input tabular" type="number" id="setMaxPending" min="1" max="10" value="2">
+        </div>
+        <button class="btn btn-primary full-width" id="saveSettingsBtn" type="button" data-i18n="saveSettingsBtn">保存设置</button>
+      </div>
+
+      <div class="card tip-upload-box">
+        <h2 class="section-title" data-i18n="tipMgrTitle">现场打赏收款码</h2>
+        <p class="item-sub tip-desc" data-i18n="tipMgrDesc">上传微信或支付宝收款码，观众端实时显示。支持 PNG、JPEG、WebP，不超过 2MB。</p>
+        <div id="tipPreviewWrap" hidden>
+          <div class="tip-img-frame" id="hostTipFrame"></div>
+        </div>
+        <div class="empty full-width" id="tipEmptyBox" data-i18n="tipEmpty">尚未上传收款码，观众端不展示打赏区域</div>
+        <input class="file-input-hidden" type="file" id="tipFileInput" accept="image/png,image/jpeg,image/webp">
+        <div class="btn-row full-width">
+          <button class="btn btn-primary btn-grow" id="tipUploadBtn" type="button" data-i18n="tipUploadBtn">上传收款码</button>
+          <button class="btn btn-danger btn-grow" id="tipRemoveBtn" type="button" hidden data-i18n="tipRemoveBtn">移除收款码</button>
+        </div>
+      </div>
     </section>
 
     <section id="tab-qr" hidden>
-      <div class="card qrbox">
-        <div class="section-title" style="justify-content:center;margin-top:0">观众点歌二维码</div>
-        <div id="qrImg"></div>
-        <div class="urlbox" id="qrUrl">加载中…</div>
-        <div class="row" style="margin-top:12px">
-          <button class="btn-ghost" id="copyUrlBtn" type="button" style="flex:1">复制地址</button>
-          <button class="btn-ghost" id="dlQrBtn" type="button" style="flex:1">下载二维码</button>
+      <div class="card qr-card">
+        <h2 class="section-title" data-i18n="qrAudienceTitle">观众点歌二维码</h2>
+        <div class="qr-frame" id="qrImg"></div>
+        <div class="url-box" id="qrUrl" data-i18n="qrLoading">生成中</div>
+        <div class="btn-row">
+          <button class="btn btn-ghost btn-grow" id="copyUrlBtn" type="button" data-i18n="copyUrl">复制链接</button>
+          <button class="btn btn-primary btn-grow" id="dlQrBtn" type="button" data-i18n="downloadQr">下载图片</button>
         </div>
-        <p class="sub" style="margin-top:14px;text-align:left">
-          二维码指向当前访问域名。如果现场用内网穿透或云服务器，请用公网地址打开本控制台，二维码才会跟着变成公网地址；也可以用 <code>PUBLIC_URL</code> 环境变量强制指定。
-        </p>
       </div>
 
-      <div class="card qrbox" style="margin-top:16px">
-        <div class="section-title" style="justify-content:center;margin-top:0">控制台二维码（自己用）</div>
-        <div id="qrImgHost"></div>
-        <div class="urlbox" id="qrUrlHost">加载中…</div>
-        <div class="row" style="margin-top:12px">
-          <button class="btn-ghost" id="copyUrlHostBtn" type="button" style="flex:1">复制地址</button>
-          <button class="btn-ghost" id="dlQrHostBtn" type="button" style="flex:1">下载二维码</button>
+      <div class="card qr-card">
+        <h2 class="section-title" data-i18n="qrHostTitle">主持人控制台二维码</h2>
+        <div class="qr-frame" id="qrImgHost"></div>
+        <div class="url-box" id="qrUrlHost" data-i18n="qrLoading">生成中</div>
+        <div class="btn-row">
+          <button class="btn btn-ghost btn-grow" id="copyUrlHostBtn" type="button" data-i18n="copyUrl">复制链接</button>
+          <button class="btn btn-ghost btn-grow" id="dlQrHostBtn" type="button" data-i18n="downloadQr">下载图片</button>
         </div>
-        <p class="sub" style="margin-top:14px;text-align:left">
-          扫这个可以在手机或平板上直接打开控制台，密钥已经带在链接里，不用再手输。<strong>别把这个码贴给观众</strong>，拿到它的人能改队列。
-        </p>
+        <p class="warn-note" data-i18n="qrHostWarn">此链接包含主持人密钥，仅限本人使用，切勿展示给观众。</p>
       </div>
     </section>
 
-    <footer class="note">
-      队列与歌单会自动保存在服务端 <code>data/</code> 目录，重启不丢。<br>
-      观众端每人最多同时排 2 首，可在服务端用 <code>MAX_PENDING</code> 调整。
-    </footer>
+  </main>
+</div>
+
+<!-- Add / Edit Song Modal -->
+<div class="mask" id="songMask" role="dialog" aria-modal="true" aria-labelledby="songModalTitle">
+  <div class="sheet">
+    <h3 class="sheet-title" id="songModalTitle" data-i18n="addSongTitle">新增曲目</h3>
+    <div class="field">
+      <label for="edTitle" data-i18n="fieldTitle">歌名</label>
+      <input class="input" type="text" id="edTitle" maxlength="60" placeholder="输入歌名" data-i18n-placeholder="fieldTitlePh">
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label for="edArtist" data-i18n="fieldArtist">原唱</label>
+        <input class="input" type="text" id="edArtist" maxlength="40" placeholder="选填" data-i18n-placeholder="fieldArtistPh">
+      </div>
+      <div class="field">
+        <label for="edTag" data-i18n="fieldTag">分类</label>
+        <input class="input" type="text" id="edTag" maxlength="12" placeholder="民谣" data-i18n-placeholder="fieldTagPh">
+      </div>
+    </div>
+    <div class="field">
+      <label for="edKeyNote" data-i18n="fieldKeyNote">调式与变调夹备注</label>
+      <input class="input" type="text" id="edKeyNote" maxlength="60" placeholder="仅主持人可见，如 G调 · Capo 2" data-i18n-placeholder="fieldKeyNotePh">
+    </div>
+    <div class="check-row">
+      <span class="item-sub" data-i18n="fieldEnabledLabel">向观众开放点歌</span>
+      <button class="toggle on" id="edEnabledToggle" type="button" role="switch" aria-checked="true" data-i18n-aria="fieldEnabledLabel"></button>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-ghost btn-grow" id="songCancelBtn" type="button" data-i18n="cancel">取消</button>
+      <button class="btn btn-primary btn-grow" id="songSaveBtn" type="button" data-i18n="addSongBtn">加入歌单</button>
+    </div>
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<!-- Batch Import Modal -->
+<div class="mask" id="importMask" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+  <div class="sheet">
+    <h3 class="sheet-title" id="importModalTitle" data-i18n="importTitle">批量导入曲目</h3>
+    <p class="gate-hint" data-i18n="importHint">每行一首，格式：歌名 - 原唱 | 分类 | 调式备注（后两项可省略）</p>
+    <div class="field">
+      <textarea class="textarea import-textarea" id="importText" placeholder="老男孩 - 筷子兄弟 | 民谣 | C调 · Capo 0" data-i18n-placeholder="importPlaceholder"></textarea>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-ghost btn-grow" id="importCancelBtn" type="button" data-i18n="cancel">取消</button>
+      <button class="btn btn-primary btn-grow" id="importSubmitBtn" type="button" data-i18n="importSubmit">合并导入</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/i18n.js"></script>
 <script src="/host.js"></script>
 </body>
 </html>

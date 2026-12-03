@@ -1,0 +1,72 @@
+[
+  {
+    "title": "平凡之路",
+    "artist": "朴树",
+    "tag": "民谣",
+    "keyNote": "C调 · Capo 0",
+    "enabled": true
+  },
+  {
+    "title": "成都",
+    "artist": "赵雷",
+    "tag": "民谣",
+    "keyNote": "C调 · Capo 0",
+    "enabled": true
+  },
+  {
+    "title": "理想三旬",
+    "artist": "陈鸿宇",
+    "tag": "民谣",
+    "keyNote": "C调 · Capo 0",
+    "enabled": true
+  },
+  {
+    "title": "晴天",
+    "artist": "周杰伦",
+    "tag": "流行",
+    "keyNote": "G调 · Capo 0",
+    "enabled": true
+  },
+  {
+    "title": "稻香",
+    "artist": "周杰伦",
+    "tag": "流行",
+    "keyNote": "G调 · Capo 2",
+    "enabled": true
+  },
+  {
+    "title": "后来",
+    "artist": "刘若英",
+    "tag": "流行",
+    "keyNote": "C调 · Capo 3",
+    "enabled": true
+  },
+  {
+    "title": "夜空中最亮的星",
+    "artist": "逃跑计划",
+    "tag": "摇滚",
+    "keyNote": "G调 · Capo 0",
+    "enabled": true
+  },
+  {
+    "title": "海阔天空",
+    "artist": "Beyond",
+    "tag": "摇滚",
+    "keyNote": "F调 · Capo 0",
+    "enabled": true
+  },
+  {
+    "title": "Perfect",
+    "artist": "Ed Sheeran",
+    "tag": "英文",
+    "keyNote": "G调 · Capo 1",
+    "enabled": true
+  },
+  {
+    "title": "Let Her Go",
+    "artist": "Passenger",
+    "tag": "英文",
+    "keyNote": "G调 · Capo 7",
+    "enabled": true
+  }
+]

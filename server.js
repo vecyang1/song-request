@@ -9,16 +9,34 @@ const crypto = require('crypto');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
+const SEED_SONGS_FILE = path.join(ROOT, 'data', 'songs.json');
+const SAMPLE_SONGS_FILE = path.join(ROOT, 'data', 'songs.sample.json');
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
 const SONGS_FILE = path.join(DATA_DIR, 'songs.json');
 const QUEUE_FILE = path.join(DATA_DIR, 'queue.json');
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
+const TIP_FILE = path.join(DATA_DIR, 'tip.png');
+
+const PKG_VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version || '1.2.0';
+  } catch (_) {
+    return '1.2.0';
+  }
+})();
 
 const PORT = Number(process.env.PORT) || 3000;
 const BIND = process.env.BIND || '0.0.0.0';
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
-const MAX_PENDING = Number(process.env.MAX_PENDING) || 2;
-const MAX_WAITING = Number(process.env.MAX_WAITING) || 60;
-const BODY_LIMIT = 16 * 1024;
+const ENV_HOST_KEY = clean(process.env.HOST_KEY || '', 128);
+const DEFAULT_MAX_PENDING = clampInt(process.env.MAX_PENDING, 1, 10, 2);
+const MAX_WAITING = clampInt(process.env.MAX_WAITING, 5, 500, 60);
+const BODY_LIMIT = 256 * 1024;
+const TIP_MAX_BYTES = 2 * 1024 * 1024;
+const TIP_JSON_LIMIT = Math.ceil(TIP_MAX_BYTES * 1.45) + 4096;
+const SESSION_COOKIE = 'sr_session';
+const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
+const STARTED_AT = Date.now();
 
 let qrcode = null;
 try { qrcode = require('qrcode'); } catch (_) { qrcode = null; }
@@ -29,6 +47,9 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
 };
@@ -37,6 +58,12 @@ let songs = [];
 let queue = [];
 let accepting = true;
 let hostKey = '';
+let settings = {
+  stageName: '',
+  tipPrompt: '',
+  maxPending: DEFAULT_MAX_PENDING,
+};
+let tipMeta = { hasTip: false, updatedAt: null, mime: 'image/png', size: 0 };
 
 const clients = new Set();
 
@@ -44,60 +71,273 @@ function shortId(prefix) {
   return prefix + crypto.randomBytes(5).toString('hex');
 }
 
+function clean(value, max) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function clampInt(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function timingSafeMatch(a, b) {
+  if (!a || !b || typeof a !== 'string' || typeof b !== 'string') return false;
+  const ba = Buffer.from(a);
+  const bb = Buffer.from(b);
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function sessionSecret() {
+  return crypto.createHmac('sha256', hostKey || 'fallback').update('sr-session-v1').digest();
+}
+
+function signSessionToken(expSec) {
+  const payload = String(expSec);
+  const sig = crypto.createHmac('sha256', sessionSecret()).update('host:' + payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token) {
+  if (!token || typeof token !== 'string') return false;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return false;
+  const expStr = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!/^\d+$/.test(expStr)) return false;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp <= Math.floor(Date.now() / 1000)) return false;
+  const expected = crypto.createHmac('sha256', sessionSecret()).update('host:' + expStr).digest('base64url');
+  return timingSafeMatch(sig, expected);
+}
+
+function parseCookies(req) {
+  const raw = req.headers.cookie;
+  const map = {};
+  if (!raw || typeof raw !== 'string') return map;
+  for (const part of raw.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    const k = part.slice(0, eq).trim();
+    const v = part.slice(eq + 1).trim();
+    if (k) {
+      try { map[k] = decodeURIComponent(v); } catch (_) { map[k] = v; }
+    }
+  }
+  return map;
+}
+
+function isSecureRequest(req) {
+  if (req.socket && req.socket.encrypted) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (proto === 'https') return true;
+  if (PUBLIC_URL.startsWith('https://')) {
+    const host = String(req.headers.host || '').toLowerCase();
+    if (host && !host.startsWith('127.0.0.1') && !host.startsWith('localhost')) return true;
+  }
+  return false;
+}
+
+function makeSessionCookie(req, clear = false) {
+  const parts = clear
+    ? [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0']
+    : [
+        `${SESSION_COOKIE}=${signSessionToken(Math.floor(Date.now() / 1000) + SESSION_TTL_SEC)}`,
+        'Path=/',
+        'HttpOnly',
+        'SameSite=Lax',
+        `Max-Age=${SESSION_TTL_SEC}`,
+      ];
+  if (isSecureRequest(req)) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function extractExplicitHostKey(req, url) {
+  const qKey = clean(url.searchParams.get('key') || '', 128);
+  const qHost = clean(url.searchParams.get('host') || '', 128);
+  const hKey = clean(req.headers['x-host-key'] || '', 128);
+  // Ignore `?host=1` sentinel used for cookie-authenticated SSE connections
+  const magicHost = qHost && qHost !== '1' ? qHost : '';
+  return hKey || qKey || magicHost;
+}
+
+function authStatus(req, url) {
+  const cookies = parseCookies(req);
+  if (cookies[SESSION_COOKIE] && verifySessionToken(cookies[SESSION_COOKIE])) {
+    return { ok: true, via: 'cookie' };
+  }
+  const explicit = extractExplicitHostKey(req, url);
+  if (explicit) {
+    if (timingSafeMatch(explicit, hostKey)) return { ok: true, via: 'key' };
+    return { ok: false, code: 403 };
+  }
+  return { ok: false, code: 401 };
+}
+
+function requireHost(req, res, url) {
+  const st = authStatus(req, url);
+  if (st.ok) return true;
+  json(res, st.code, { code: 'invalid_key', error: '主持人密钥不正确' });
+  return false;
+}
+
+function detectImageMime(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 8) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
+      buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a) {
+    return 'image/png';
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (buf.length >= 12 &&
+      buf.toString('ascii', 0, 4) === 'RIFF' &&
+      buf.toString('ascii', 8, 12) === 'WEBP') {
+    return 'image/webp';
+  }
+  return null;
+}
+
+function refreshTipMeta() {
+  try {
+    const stat = fs.statSync(TIP_FILE);
+    if (!stat.isFile() || stat.size === 0) {
+      tipMeta = { hasTip: false, updatedAt: null, mime: 'image/png', size: 0 };
+      return tipMeta;
+    }
+    const fd = fs.openSync(TIP_FILE, 'r');
+    const head = Buffer.alloc(16);
+    const bytesRead = fs.readSync(fd, head, 0, 16, 0);
+    fs.closeSync(fd);
+    const mime = detectImageMime(head.subarray(0, bytesRead)) || 'image/png';
+    tipMeta = {
+      hasTip: true,
+      updatedAt: Math.floor(stat.mtimeMs),
+      mime,
+      size: stat.size,
+    };
+  } catch (_) {
+    tipMeta = { hasTip: false, updatedAt: null, mime: 'image/png', size: 0 };
+  }
+  return tipMeta;
+}
+
+function writeAtomicSync(file, data) {
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`);
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, file);
+}
+
+function writeAtomicAsync(file, data, label) {
+  const dir = path.dirname(file);
+  const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`);
+  fs.writeFile(tmp, data, (err) => {
+    if (err) {
+      console.error(`Failed to write ${label}:`, err.message);
+      return;
+    }
+    fs.rename(tmp, file, (renameErr) => {
+      if (renameErr) {
+        console.error(`Failed to commit ${label}:`, renameErr.message);
+        fs.unlink(tmp, () => {});
+      }
+    });
+  });
+}
+
 function readJson(file, fallback) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (err) {
-    if (err.code !== 'ENOENT') console.error(`读取 ${path.basename(file)} 失败，使用默认值：`, err.message);
+    if (err.code !== 'ENOENT') console.error(`Failed to read ${path.basename(file)}, using defaults:`, err.message);
     return fallback;
   }
 }
 
+function seedSongsIfNeeded() {
+  if (fs.existsSync(SONGS_FILE)) return;
+  const source = fs.existsSync(SEED_SONGS_FILE) ? SEED_SONGS_FILE : SAMPLE_SONGS_FILE;
+  if (source !== SONGS_FILE && fs.existsSync(source)) {
+    try {
+      const seedData = fs.readFileSync(source);
+      writeAtomicSync(SONGS_FILE, seedData);
+    } catch (err) {
+      console.error('Failed to seed songs.json:', err.message);
+    }
+  }
+}
+
+function normalizeSong(s) {
+  return {
+    id: typeof s.id === 'string' && s.id ? clean(s.id, 32) : shortId('s'),
+    title: clean(s.title, 60),
+    artist: clean(s.artist || '', 40),
+    tag: clean(s.tag || '', 12),
+    keyNote: clean(s.keyNote || '', 60),
+    enabled: s.enabled !== false,
+  };
+}
+
 function load() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+  seedSongsIfNeeded();
 
   const rawSongs = readJson(SONGS_FILE, []);
   songs = (Array.isArray(rawSongs) ? rawSongs : [])
     .filter((s) => s && typeof s.title === 'string' && s.title.trim())
-    .map((s) => ({
-      id: typeof s.id === 'string' && s.id ? s.id : shortId('s'),
-      title: clean(s.title, 60),
-      artist: clean(s.artist, 40),
-      tag: clean(s.tag, 12),
-    }));
+    .map(normalizeSong);
 
   const saved = readJson(QUEUE_FILE, null);
   if (saved && typeof saved === 'object') {
-    hostKey = typeof saved.hostKey === 'string' && saved.hostKey ? saved.hostKey : shortId('k');
+    const savedKey = typeof saved.hostKey === 'string' && saved.hostKey ? saved.hostKey : shortId('k');
+    hostKey = ENV_HOST_KEY || savedKey;
     accepting = saved.accepting !== false;
     queue = Array.isArray(saved.queue) ? saved.queue.filter((r) => r && r.id && r.title) : [];
   } else {
-    hostKey = shortId('k');
+    hostKey = ENV_HOST_KEY || shortId('k');
   }
+
+  const savedSettings = readJson(SETTINGS_FILE, null);
+  if (savedSettings && typeof savedSettings === 'object') {
+    settings = {
+      stageName: clean(savedSettings.stageName || '', 40),
+      tipPrompt: clean(savedSettings.tipPrompt || '', 80),
+      maxPending: clampInt(savedSettings.maxPending, 1, 10, DEFAULT_MAX_PENDING),
+    };
+  }
+
+  refreshTipMeta();
 }
 
 let saveTimer = null;
+function queuePayload() {
+  return JSON.stringify({ hostKey, accepting, queue }, null, 2);
+}
+
 function persist() {
   if (saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    const payload = JSON.stringify({ hostKey, accepting, queue }, null, 2);
-    fs.writeFile(QUEUE_FILE, payload, (err) => {
-      if (err) console.error('保存队列失败：', err.message);
-    });
+    writeAtomicAsync(QUEUE_FILE, queuePayload(), 'queue.json');
   }, 100);
 }
 
 function persistSongs() {
-  const payload = JSON.stringify(songs.map(({ title, artist, tag }) => ({ title, artist, tag })), null, 2);
-  fs.writeFile(SONGS_FILE, payload, (err) => {
-    if (err) console.error('保存歌单失败：', err.message);
-  });
+  const payload = JSON.stringify(
+    songs.map(({ title, artist, tag, keyNote, enabled }) => ({ title, artist, tag, keyNote, enabled })),
+    null,
+    2
+  ) + '\n';
+  writeAtomicAsync(SONGS_FILE, payload, 'songs.json');
 }
 
-function clean(value, max) {
-  if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+function persistSettings() {
+  const payload = JSON.stringify(settings, null, 2) + '\n';
+  writeAtomicAsync(SETTINGS_FILE, payload, 'settings.json');
 }
 
 function waitingItems() {
@@ -110,13 +350,53 @@ function positionOf(id) {
   return idx === -1 ? null : idx + 1;
 }
 
-function nowPlaying() {
-  const item = queue.find((r) => r.status === 'playing');
-  return item ? { id: item.id, title: item.title, artist: item.artist, nickname: item.nickname } : null;
+function resolveKeyNote(item) {
+  if (item.songId) {
+    const liveSong = songs.find((s) => s.id === item.songId);
+    if (liveSong) return liveSong.keyNote || '';
+  }
+  return item.keyNote || '';
 }
 
-function songOptions() {
-  return songs.map((s) => ({ id: s.id, title: s.title, artist: s.artist, tag: s.tag }));
+function nowPlaying(includeKeyNote = false) {
+  const item = queue.find((r) => r.status === 'playing');
+  if (!item) return null;
+  const base = { id: item.id, title: item.title, artist: item.artist, nickname: item.nickname };
+  if (includeKeyNote) base.keyNote = resolveKeyNote(item);
+  return base;
+}
+
+// Public audience list: ONLY enabled songs, NEVER includes keyNote or enabled flag
+function audienceSongOptions() {
+  return songs
+    .filter((s) => s.enabled !== false)
+    .map((s) => ({ id: s.id, title: s.title, artist: s.artist, tag: s.tag }));
+}
+
+// Operator list: ALL songs including host-only keyNote and enabled flag
+function hostSongOptions() {
+  return songs.map((s) => ({
+    id: s.id,
+    title: s.title,
+    artist: s.artist,
+    tag: s.tag,
+    keyNote: s.keyNote || '',
+    enabled: s.enabled !== false,
+  }));
+}
+
+function clientCounts() {
+  let audienceClients = 0;
+  let hostClients = 0;
+  for (const c of clients) {
+    if (c.host) hostClients += 1;
+    else audienceClients += 1;
+  }
+  return { total: clients.size, audienceClients, hostClients };
+}
+
+function uptimeSec() {
+  return Math.floor((Date.now() - STARTED_AT) / 1000);
 }
 
 function audienceState(clientId) {
@@ -130,32 +410,66 @@ function audienceState(clientId) {
       status: r.status,
       position: positionOf(r.id),
     }));
+  const tip = refreshTipMeta();
   return {
     type: 'state',
     accepting,
-    nowPlaying: nowPlaying(),
+    nowPlaying: nowPlaying(false),
     waitingCount: waitingItems().length,
-    songs: songOptions(),
+    songs: audienceSongOptions(),
     mine,
+    hasTip: tip.hasTip,
+    tipUpdatedAt: tip.updatedAt,
+    settings: {
+      stageName: settings.stageName,
+      tipPrompt: settings.tipPrompt,
+      maxPending: settings.maxPending,
+    },
   };
 }
 
-function hostState() {
+function hostState(req) {
+  const counts = clientCounts();
+  const tip = refreshTipMeta();
+  const enabledCount = songs.filter((s) => s.enabled !== false).length;
   return {
     type: 'state',
     accepting,
-    nowPlaying: nowPlaying(),
-    songs: songOptions(),
+    nowPlaying: nowPlaying(true),
+    songs: hostSongOptions(),
     queue: queue.map((r) => ({
       id: r.id,
+      songId: r.songId,
       title: r.title,
       artist: r.artist,
+      keyNote: resolveKeyNote(r),
       nickname: r.nickname,
       message: r.message,
       status: r.status,
       createdAt: r.createdAt,
       position: positionOf(r.id),
     })),
+    settings: {
+      stageName: settings.stageName,
+      tipPrompt: settings.tipPrompt,
+      maxPending: settings.maxPending,
+      accepting,
+    },
+    stats: {
+      version: PKG_VERSION,
+      uptimeSec: uptimeSec(),
+      clients: counts.total,
+      audienceClients: counts.audienceClients,
+      hostClients: counts.hostClients,
+      songCount: songs.length,
+      enabledSongCount: enabledCount,
+      hiddenSongCount: songs.length - enabledCount,
+      queueCount: queue.length,
+      waitingCount: waitingItems().length,
+      hasTip: tip.hasTip,
+      tipUpdatedAt: tip.updatedAt,
+      publicUrl: PUBLIC_URL || (req ? audienceUrl(req) : ''),
+    },
   };
 }
 
@@ -163,50 +477,71 @@ function writeEvent(res, obj) {
   try {
     res.write(`data: ${JSON.stringify(obj)}\n\n`);
   } catch (_) {
-    /* 连接已断开，由 close 事件清理 */
+    /* connection closed */
   }
 }
 
 function broadcast() {
   for (const c of clients) {
-    writeEvent(c.res, c.host ? hostState() : audienceState(c.clientId));
+    writeEvent(c.res, c.host ? hostState(c.req) : audienceState(c.clientId));
   }
 }
 
-function json(res, code, obj) {
+function broadcastHosts() {
+  for (const c of clients) {
+    if (c.host) writeEvent(c.res, hostState(c.req));
+  }
+}
+
+function json(res, code, obj, extraHeaders = {}) {
   const body = JSON.stringify(obj);
   res.writeHead(code, {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
     'Cache-Control': 'no-store',
+    ...extraHeaders,
   });
   res.end(body);
 }
 
-function readBody(req) {
+function readRawBody(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
+    let rejected = false;
     req.on('data', (chunk) => {
+      if (rejected) return;
       size += chunk.length;
-      if (size > BODY_LIMIT) {
-        reject(new Error('payload too large'));
-        req.destroy();
+      if (size > limit) {
+        rejected = true;
+        const err = new Error('payload too large');
+        err.code = 'TOO_LARGE';
+        reject(err);
+        req.resume();
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
-      if (!chunks.length) return resolve({});
-      try {
-        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        resolve(parsed && typeof parsed === 'object' ? parsed : {});
-      } catch (_) {
-        reject(new Error('invalid json'));
-      }
+      if (!rejected) resolve(Buffer.concat(chunks));
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (!rejected) reject(err);
+    });
   });
+}
+
+async function readJsonBody(req, limit = BODY_LIMIT) {
+  const buf = await readRawBody(req, limit);
+  if (!buf.length) return {};
+  try {
+    const parsed = JSON.parse(buf.toString('utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    const err = new Error('invalid json');
+    err.code = 'INVALID_JSON';
+    throw err;
+  }
 }
 
 function audienceUrl(req) {
@@ -234,6 +569,83 @@ function firstWaitingIndex() {
   return queue.findIndex((r) => r.status === 'waiting');
 }
 
+function parseBatchLines(text) {
+  const entries = [];
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const parts = line.split('|').map((p) => p.trim());
+    const main = parts[0] || '';
+    const tag = parts[1] || '';
+    const keyNote = parts[2] || '';
+    let title = main;
+    let artist = '';
+    const sepMatch = main.match(/\s+[-—–]\s+/);
+    if (sepMatch) {
+      const idx = sepMatch.index;
+      title = main.slice(0, idx).trim();
+      artist = main.slice(idx + sepMatch[0].length).trim();
+    }
+    if (!title) continue;
+    entries.push({
+      title: clean(title, 60),
+      artist: clean(artist, 40),
+      tag: clean(tag || '流行', 12) || '流行',
+      keyNote: clean(keyNote, 60),
+      enabled: true,
+    });
+  }
+  return entries;
+}
+
+function importSongs(entries, mode = 'merge') {
+  const normalized = (Array.isArray(entries) ? entries : [])
+    .filter((s) => s && typeof s.title === 'string' && s.title.trim())
+    .map((s) => ({
+      title: clean(s.title, 60),
+      artist: clean(s.artist || '', 40),
+      tag: clean(s.tag || '流行', 12) || '流行',
+      keyNote: clean(s.keyNote || '', 60),
+      enabled: s.enabled !== false,
+    }));
+
+  if (mode === 'replace') {
+    const seen = new Set();
+    const next = [];
+    for (const entry of normalized) {
+      const k = `${entry.title.toLowerCase()}::${entry.artist.toLowerCase()}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      next.push({ id: shortId('s'), ...entry });
+    }
+    songs = next;
+    persistSongs();
+    return { added: songs.length, updated: 0, skipped: normalized.length - songs.length, total: songs.length };
+  }
+
+  let added = 0;
+  let updated = 0;
+  let skipped = 0;
+  for (const entry of normalized) {
+    const existing = songs.find(
+      (s) => s.title.toLowerCase() === entry.title.toLowerCase() &&
+             (s.artist || '').toLowerCase() === (entry.artist || '').toLowerCase()
+    );
+    if (existing) {
+      let changed = false;
+      if (entry.tag && entry.tag !== existing.tag) { existing.tag = entry.tag; changed = true; }
+      if (entry.keyNote && entry.keyNote !== existing.keyNote) { existing.keyNote = entry.keyNote; changed = true; }
+      if (changed) updated += 1;
+      else skipped += 1;
+    } else {
+      songs.push({ id: shortId('s'), ...entry });
+      added += 1;
+    }
+  }
+  persistSongs();
+  return { added, updated, skipped, total: songs.length };
+}
+
 function hostAction(action, body) {
   const id = typeof body.id === 'string' ? body.id : '';
 
@@ -255,7 +667,38 @@ function hostAction(action, body) {
   if (action === 'addSong') {
     const title = clean(body.title, 60);
     if (!title) return false;
-    songs.push({ id: shortId('s'), title, artist: clean(body.artist, 40), tag: clean(body.tag, 12) });
+    songs.push({
+      id: shortId('s'),
+      title,
+      artist: clean(body.artist || '', 40),
+      tag: clean(body.tag || '', 12),
+      keyNote: clean(body.keyNote || '', 60),
+      enabled: body.enabled !== false,
+    });
+    persistSongs();
+    return true;
+  }
+
+  if (action === 'editSong') {
+    const song = songs.find((s) => s.id === id);
+    if (!song) return false;
+    if (typeof body.title === 'string') {
+      const title = clean(body.title, 60);
+      if (!title) return false;
+      song.title = title;
+    }
+    if (typeof body.artist === 'string') song.artist = clean(body.artist, 40);
+    if (typeof body.tag === 'string') song.tag = clean(body.tag, 12);
+    if (typeof body.keyNote === 'string') song.keyNote = clean(body.keyNote, 60);
+    if (typeof body.enabled === 'boolean') song.enabled = body.enabled;
+    persistSongs();
+    return true;
+  }
+
+  if (action === 'toggleSong') {
+    const song = songs.find((s) => s.id === id);
+    if (!song) return false;
+    song.enabled = typeof body.enabled === 'boolean' ? body.enabled : !song.enabled;
     persistSongs();
     return true;
   }
@@ -296,7 +739,7 @@ function hostAction(action, body) {
   return false;
 }
 
-function streamFile(res, target) {
+function streamFile(res, target, contentTypeOverride, extraHeaders = {}) {
   fs.stat(target, (err, stat) => {
     if (err || !stat.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -304,21 +747,34 @@ function streamFile(res, target) {
       return;
     }
     res.writeHead(200, {
-      'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
+      'Content-Type': contentTypeOverride || MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
       'Content-Length': stat.size,
       'Cache-Control': 'no-cache',
+      ...extraHeaders,
     });
     fs.createReadStream(target).pipe(res);
   });
 }
 
-function serveStatic(req, res, pathname) {
+function serveStatic(req, res, url, pathname) {
   let rel = pathname === '/' ? '/index.html' : pathname;
-  if (rel === '/host') rel = '/host.html';
-  // 打赏收款码放 data/ 下：不进版本库，重新部署也不会被覆盖；
-  // 没放图片时这里 404，观众端的打赏卡片会自动隐藏
+  const extraHeaders = {};
+  if (rel === '/host' || rel === '/admin') {
+    rel = '/host.html';
+    // Magic link ?host=<HOST_KEY>: set HttpOnly cookie directly on initial page load
+    const magic = clean(url.searchParams.get('host') || '', 128);
+    if (magic && timingSafeMatch(magic, hostKey)) {
+      extraHeaders['Set-Cookie'] = makeSessionCookie(req, false);
+    }
+  }
   if (rel === '/tip.png') {
-    streamFile(res, path.join(DATA_DIR, 'tip.png'));
+    const tip = refreshTipMeta();
+    if (!tip.hasTip) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('404 Not Found');
+      return;
+    }
+    streamFile(res, TIP_FILE, tip.mime);
     return;
   }
   const target = path.join(PUBLIC_DIR, path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
@@ -326,7 +782,7 @@ function serveStatic(req, res, pathname) {
     json(res, 403, { error: 'forbidden' });
     return;
   }
-  streamFile(res, target);
+  streamFile(res, target, null, extraHeaders);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -334,13 +790,68 @@ const server = http.createServer(async (req, res) => {
   const pathname = url.pathname;
   const method = req.method || 'GET';
 
-  if (pathname === '/api/events' && method === 'GET') {
-    const key = url.searchParams.get('host') || '';
-    const isHost = key !== '' && key === hostKey;
-    if (key !== '' && !isHost) {
-      json(res, 403, { error: '主持人密钥不正确' });
+  if (pathname === '/health' && (method === 'GET' || method === 'HEAD')) {
+    const payload = {
+      ok: true,
+      service: 'song-request',
+      version: PKG_VERSION,
+      uptimeSec: uptimeSec(),
+      clients: clients.size,
+      accepting,
+    };
+    const body = JSON.stringify(payload);
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': Buffer.byteLength(body),
+      'Cache-Control': 'no-store',
+    });
+    res.end(method === 'HEAD' ? undefined : body);
+    return;
+  }
+
+  // ── Session Auth Endpoints ──
+  if (pathname === '/api/auth/me' && method === 'GET') {
+    const st = authStatus(req, url);
+    const extra = st.ok && st.via === 'key' ? { 'Set-Cookie': makeSessionCookie(req, false) } : {};
+    json(res, 200, { authenticated: st.ok }, extra);
+    return;
+  }
+
+  if (pathname === '/api/auth/login' && method === 'POST') {
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (_) {
+      json(res, 400, { code: 'invalid_json', error: '请求格式不正确' });
       return;
     }
+    const candidate = clean(typeof body.password === 'string' ? body.password : (body.key || ''), 128);
+    if (!timingSafeMatch(candidate, hostKey)) {
+      json(res, 401, { code: 'invalid_key', error: '主持人密钥不正确' });
+      return;
+    }
+    json(res, 200, { ok: true, authenticated: true }, { 'Set-Cookie': makeSessionCookie(req, false) });
+    return;
+  }
+
+  if (pathname === '/api/auth/logout' && method === 'POST') {
+    json(res, 200, { ok: true, authenticated: false }, { 'Set-Cookie': makeSessionCookie(req, true) });
+    return;
+  }
+
+  // ── SSE Stream ──
+  if (pathname === '/api/events' && method === 'GET') {
+    const hasHostParam = url.searchParams.has('host');
+    let isHost = false;
+    if (hasHostParam) {
+      const st = authStatus(req, url);
+      if (!st.ok) {
+        json(res, st.code, { code: 'invalid_key', error: '主持人密钥不正确' });
+        return;
+      }
+      isHost = true;
+    }
+
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -350,13 +861,23 @@ const server = http.createServer(async (req, res) => {
     res.flushHeaders();
     res.write('retry: 2000\n\n');
 
-    const client = { res, host: isHost, clientId: clean(url.searchParams.get('clientId'), 64) };
+    const client = {
+      res,
+      req,
+      host: isHost,
+      clientId: clean(url.searchParams.get('clientId'), 64),
+    };
     clients.add(client);
-    writeEvent(res, isHost ? hostState() : audienceState(client.clientId));
-    req.on('close', () => clients.delete(client));
+    writeEvent(res, isHost ? hostState(req) : audienceState(client.clientId));
+    if (!isHost) broadcastHosts();
+    req.on('close', () => {
+      clients.delete(client);
+      broadcastHosts();
+    });
     return;
   }
 
+  // ── Public Audience Endpoints ──
   if (pathname === '/api/state' && method === 'GET') {
     json(res, 200, audienceState(clean(url.searchParams.get('clientId'), 64)));
     return;
@@ -365,38 +886,39 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/request' && method === 'POST') {
     let body;
     try {
-      body = await readBody(req);
+      body = await readJsonBody(req);
     } catch (_) {
-      json(res, 400, { error: '请求格式不正确' });
+      json(res, 400, { code: 'invalid_json', error: '请求格式不正确' });
       return;
     }
     if (!accepting) {
-      json(res, 409, { error: '现在暂停点歌啦，等主持人开放后再点' });
+      json(res, 409, { code: 'paused', error: '现在暂停点歌，等开放后再试' });
       return;
     }
     const clientId = clean(body.clientId, 64);
     if (!clientId) {
-      json(res, 400, { error: '缺少客户端标识，请刷新页面重试' });
+      json(res, 400, { code: 'missing_client_id', error: '缺少客户端标识，请刷新重试' });
       return;
     }
-    const song = songs.find((s) => s.id === body.songId);
+    const song = songs.find((s) => s.id === body.songId && s.enabled !== false);
     if (!song) {
-      json(res, 404, { error: '这首歌不在今天的歌单里' });
+      json(res, 404, { code: 'song_not_found', error: '这首歌不在今日歌单中' });
       return;
     }
     const mine = queue.filter(
       (r) => r.clientId === clientId && (r.status === 'waiting' || r.status === 'playing')
     );
     if (mine.some((r) => r.songId === song.id)) {
-      json(res, 409, { error: `《${song.title}》你已经点过了` });
+      json(res, 409, { code: 'already_requested', error: `《${song.title}》已经点过了` });
       return;
     }
-    if (mine.length >= MAX_PENDING) {
-      json(res, 429, { error: `每人最多同时排 ${MAX_PENDING} 首，等唱完再点吧` });
+    const maxPending = settings.maxPending || DEFAULT_MAX_PENDING;
+    if (mine.length >= maxPending) {
+      json(res, 429, { code: 'max_pending', maxPending, error: `每人最多同时排 ${maxPending} 首` });
       return;
     }
     if (waitingItems().length >= MAX_WAITING) {
-      json(res, 429, { error: '队列已经排满了，稍后再试' });
+      json(res, 429, { code: 'queue_full', error: '队列已满，稍后再试' });
       return;
     }
 
@@ -407,6 +929,7 @@ const server = http.createServer(async (req, res) => {
       songId: song.id,
       title: song.title,
       artist: song.artist,
+      keyNote: song.keyNote || '',
       nickname,
       message,
       status: 'waiting',
@@ -420,12 +943,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // ── QR Endpoint ──
   if (pathname === '/api/qr' && method === 'GET') {
-    const target = url.searchParams.get('to') === 'host'
+    const isHostQr = url.searchParams.get('to') === 'host';
+    if (isHostQr && !requireHost(req, res, url)) return;
+    const target = isHostQr
       ? `${audienceUrl(req)}/host?host=${hostKey}`
       : audienceUrl(req);
     if (!qrcode) {
-      json(res, 200, { url: target, dataUrl: null, error: '未安装 qrcode，无法生成二维码图片' });
+      json(res, 200, { url: target, dataUrl: null, error: 'qrcode module unavailable' });
       return;
     }
     try {
@@ -442,22 +968,264 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (pathname === '/api/host' && method === 'POST') {
-    const key = url.searchParams.get('key') || clean((req.headers['x-host-key'] || ''), 64);
-    if (key !== hostKey) {
-      json(res, 403, { error: '主持人密钥不正确' });
+  // ── Operator Song CRUD & Batch Import Endpoints ──
+  if (pathname === '/api/songs' && method === 'GET') {
+    if (!requireHost(req, res, url)) return;
+    json(res, 200, { songs: hostSongOptions() });
+    return;
+  }
+
+  if (pathname === '/api/songs' && method === 'POST') {
+    if (!requireHost(req, res, url)) return;
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (_) {
+      json(res, 400, { code: 'invalid_json', error: '请求格式不正确' });
+      return;
+    }
+    const title = clean(body.title, 60);
+    if (!title) {
+      json(res, 400, { code: 'title_required', error: '歌名不能为空' });
+      return;
+    }
+    const song = {
+      id: shortId('s'),
+      title,
+      artist: clean(body.artist || '', 40),
+      tag: clean(body.tag || '', 12),
+      keyNote: clean(body.keyNote || '', 60),
+      enabled: body.enabled !== false,
+    };
+    songs.push(song);
+    persistSongs();
+    broadcast();
+    json(res, 201, { ok: true, song });
+    return;
+  }
+
+  if (pathname === '/api/songs/import' && method === 'POST') {
+    if (!requireHost(req, res, url)) return;
+    let body;
+    try {
+      body = await readJsonBody(req, BODY_LIMIT);
+    } catch (_) {
+      json(res, 400, { code: 'invalid_json', error: '请求格式不正确' });
+      return;
+    }
+    const mode = body.mode === 'replace' ? 'replace' : 'merge';
+    let entries = [];
+    if (Array.isArray(body.songs)) {
+      entries = body.songs;
+    } else if (typeof body.text === 'string') {
+      entries = parseBatchLines(body.text);
+    }
+    if (!entries.length) {
+      json(res, 400, { code: 'import_empty', error: '未解析到有效曲目' });
+      return;
+    }
+    const result = importSongs(entries, mode);
+    broadcast();
+    json(res, 200, { ok: true, ...result });
+    return;
+  }
+
+  const songIdMatch = pathname.match(/^\/api\/songs\/([^/]+)$/);
+  if (songIdMatch && (method === 'PATCH' || method === 'PUT' || method === 'DELETE')) {
+    if (!requireHost(req, res, url)) return;
+    const songId = decodeURIComponent(songIdMatch[1]);
+    if (method === 'DELETE') {
+      const before = songs.length;
+      songs = songs.filter((s) => s.id !== songId);
+      if (songs.length === before) {
+        json(res, 404, { code: 'song_not_found', error: '曲目不存在' });
+        return;
+      }
+      persistSongs();
+      broadcast();
+      json(res, 200, { ok: true });
       return;
     }
     let body;
     try {
-      body = await readBody(req);
+      body = await readJsonBody(req);
     } catch (_) {
-      json(res, 400, { error: '请求格式不正确' });
+      json(res, 400, { code: 'invalid_json', error: '请求格式不正确' });
+      return;
+    }
+    const song = songs.find((s) => s.id === songId);
+    if (!song) {
+      json(res, 404, { code: 'song_not_found', error: '曲目不存在' });
+      return;
+    }
+    if (typeof body.title === 'string') {
+      const title = clean(body.title, 60);
+      if (!title) {
+        json(res, 400, { code: 'title_required', error: '歌名不能为空' });
+        return;
+      }
+      song.title = title;
+    }
+    if (typeof body.artist === 'string') song.artist = clean(body.artist, 40);
+    if (typeof body.tag === 'string') song.tag = clean(body.tag, 12);
+    if (typeof body.keyNote === 'string') song.keyNote = clean(body.keyNote, 60);
+    if (typeof body.enabled === 'boolean') song.enabled = body.enabled;
+    persistSongs();
+    broadcast();
+    json(res, 200, { ok: true, song });
+    return;
+  }
+
+  // ── Stage Settings Endpoints ──
+  if (pathname === '/api/settings' && method === 'GET') {
+    if (!requireHost(req, res, url)) return;
+    json(res, 200, { ...settings, accepting });
+    return;
+  }
+
+  if (pathname === '/api/settings' && (method === 'PUT' || method === 'PATCH' || method === 'POST')) {
+    if (!requireHost(req, res, url)) return;
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (_) {
+      json(res, 400, { code: 'invalid_json', error: '请求格式不正确' });
+      return;
+    }
+    if (typeof body.stageName === 'string') settings.stageName = clean(body.stageName, 40);
+    if (typeof body.tipPrompt === 'string') settings.tipPrompt = clean(body.tipPrompt, 80);
+    if (body.maxPending !== undefined) settings.maxPending = clampInt(body.maxPending, 1, 10, settings.maxPending);
+    if (typeof body.accepting === 'boolean') {
+      accepting = body.accepting;
+      persist();
+    }
+    persistSettings();
+    broadcast();
+    json(res, 200, { ok: true, settings: { ...settings, accepting } });
+    return;
+  }
+
+  // ── Operator Live Test Request Endpoint ──
+  if (pathname === '/api/test-request' && method === 'POST') {
+    if (!requireHost(req, res, url)) return;
+    let body = {};
+    try {
+      body = await readJsonBody(req);
+    } catch (_) {
+      body = {};
+    }
+    const targetSong = (body.songId && songs.find((s) => s.id === body.songId)) ||
+      songs.find((s) => s.enabled !== false) ||
+      songs[0];
+    if (!targetSong) {
+      json(res, 400, { code: 'song_not_found', error: '歌单为空' });
+      return;
+    }
+    const item = {
+      id: shortId('r'),
+      songId: targetSong.id,
+      title: targetSong.title,
+      artist: targetSong.artist,
+      keyNote: targetSong.keyNote || '',
+      nickname: clean(body.nickname || '', 20) || '现场测试',
+      message: clean(body.message || '', 60) || '模拟点歌测试',
+      status: 'waiting',
+      clientId: 'host_sim_' + shortId('t'),
+      createdAt: Date.now(),
+    };
+    queue.push(item);
+    persist();
+    broadcast();
+    json(res, 200, { ok: true, id: item.id, title: item.title, position: positionOf(item.id) });
+    return;
+  }
+
+  // ── Tip QR Upload / Delete ──
+  if (pathname === '/api/tip' && method === 'POST') {
+    if (!requireHost(req, res, url)) return;
+    const contentType = String(req.headers['content-type'] || '').toLowerCase();
+    let imgBuf = null;
+    try {
+      if (contentType.includes('application/json')) {
+        const body = await readJsonBody(req, TIP_JSON_LIMIT);
+        const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl.trim() : '';
+        const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i);
+        if (!match) {
+          json(res, 400, { code: 'tip_invalid_format', error: '仅支持 PNG / JPEG / WebP 图片' });
+          return;
+        }
+        imgBuf = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+      } else {
+        imgBuf = await readRawBody(req, TIP_MAX_BYTES);
+      }
+    } catch (err) {
+      if (err && err.code === 'TOO_LARGE') {
+        json(res, 413, { code: 'tip_too_large', error: '图片超过 2MB 限制' });
+        return;
+      }
+      json(res, 400, { code: 'invalid_json', error: '上传格式不正确' });
+      return;
+    }
+
+    if (!imgBuf || imgBuf.length === 0) {
+      json(res, 400, { code: 'tip_invalid_format', error: '未收到图片内容' });
+      return;
+    }
+    if (imgBuf.length > TIP_MAX_BYTES) {
+      json(res, 413, { code: 'tip_too_large', error: '图片超过 2MB 限制' });
+      return;
+    }
+    const mime = detectImageMime(imgBuf);
+    if (!mime) {
+      json(res, 400, { code: 'tip_invalid_format', error: '仅支持 PNG / JPEG / WebP 图片' });
+      return;
+    }
+
+    try {
+      writeAtomicSync(TIP_FILE, imgBuf);
+    } catch (err) {
+      json(res, 500, { code: 'tip_save_failed', error: err.message });
+      return;
+    }
+    const meta = refreshTipMeta();
+    broadcast();
+    json(res, 200, { ok: true, hasTip: true, mime: meta.mime, size: meta.size, updatedAt: meta.updatedAt });
+    return;
+  }
+
+  if (pathname === '/api/tip' && method === 'DELETE') {
+    if (!requireHost(req, res, url)) return;
+    try {
+      if (fs.existsSync(TIP_FILE)) fs.unlinkSync(TIP_FILE);
+    } catch (err) {
+      json(res, 500, { code: 'tip_delete_failed', error: err.message });
+      return;
+    }
+    refreshTipMeta();
+    broadcast();
+    json(res, 200, { ok: true, hasTip: false });
+    return;
+  }
+
+  // ── Host State & Action Endpoint ──
+  if (pathname === '/api/host' && method === 'GET') {
+    if (!requireHost(req, res, url)) return;
+    json(res, 200, hostState(req));
+    return;
+  }
+
+  if (pathname === '/api/host' && method === 'POST') {
+    if (!requireHost(req, res, url)) return;
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (_) {
+      json(res, 400, { code: 'invalid_json', error: '请求格式不正确' });
       return;
     }
     const action = typeof body.action === 'string' ? body.action : '';
     if (!hostAction(action, body)) {
-      json(res, 400, { error: `操作失败：${action || '未知操作'}` });
+      json(res, 400, { code: 'action_failed', error: `操作失败：${action || '未知操作'}` });
       return;
     }
     persist();
@@ -475,7 +1243,7 @@ const server = http.createServer(async (req, res) => {
     json(res, 405, { error: 'method not allowed' });
     return;
   }
-  serveStatic(req, res, pathname);
+  serveStatic(req, res, url, pathname);
 });
 
 const heartbeat = setInterval(() => {
@@ -485,18 +1253,29 @@ const heartbeat = setInterval(() => {
 }, 25000);
 heartbeat.unref();
 
+let shuttingDown = false;
 function shutdown(signal) {
-  console.log(`\n${signal} 收到，正在保存状态…`);
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n${signal} received, persisting state...`);
+  clearInterval(heartbeat);
   if (saveTimer) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
   try {
-    fs.writeFileSync(QUEUE_FILE, JSON.stringify({ hostKey, accepting, queue }, null, 2));
+    writeAtomicSync(QUEUE_FILE, queuePayload());
+    writeAtomicSync(SETTINGS_FILE, JSON.stringify(settings, null, 2) + '\n');
   } catch (err) {
-    console.error('退出前保存失败：', err.message);
+    console.error('Failed to persist state before exit:', err.message);
   }
-  process.exit(0);
+  for (const c of clients) {
+    try { c.res.end(); } catch (_) { /* ignore */ }
+  }
+  clients.clear();
+  const forceExit = setTimeout(() => process.exit(0), 2000);
+  forceExit.unref();
+  server.close(() => process.exit(0));
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
@@ -508,31 +1287,36 @@ server.listen(PORT, BIND, () => {
   const ips = lanAddresses();
   const lines = [];
   lines.push('');
-  lines.push('  🎤 扫码点歌已启动');
+  lines.push(`  song-request v${PKG_VERSION} ready`);
   lines.push('');
   if (PUBLIC_URL) {
-    lines.push(`  观众点歌  ${PUBLIC_URL}`);
+    lines.push(`  Audience  ${PUBLIC_URL}`);
   } else {
-    lines.push('  观众点歌（手机需与本机同一 WiFi）');
+    lines.push('  Audience (LAN):');
     if (ips.length === 0) lines.push('    http://localhost:' + PORT);
     for (const ip of ips) lines.push(`    http://${ip}:${PORT}`);
   }
   const hostBase = PUBLIC_URL || (ips[0] ? `http://${ips[0]}:${PORT}` : `http://localhost:${PORT}`);
   lines.push('');
-  lines.push(`  主持人控制台  ${hostBase}/host?host=${hostKey}`);
-  lines.push(`  主持人密钥    ${hostKey}`);
+  if (ENV_HOST_KEY) {
+    lines.push(`  Host Console  ${hostBase}/host (HOST_KEY from env)`);
+  } else {
+    lines.push(`  Host Console  ${hostBase}/host?host=${hostKey}`);
+    lines.push(`  Host Key      ${hostKey}`);
+  }
+  const enabledCount = songs.filter((s) => s.enabled !== false).length;
   lines.push('');
-  lines.push(`  歌单 ${songs.length} 首 · 队列 ${queue.length} 条 · 点歌${accepting ? '开放中' : '已暂停'}`);
-  if (!qrcode) lines.push('  提示：未安装 qrcode 模块，控制台二维码不可用，可执行 npm install');
+  lines.push(`  Songs ${enabledCount}/${songs.length} · Queue ${queue.length} · Accepting ${accepting ? 'on' : 'off'} · Tip QR ${tipMeta.hasTip ? 'set' : 'none'}`);
+  if (!qrcode) lines.push('  Note: qrcode module unavailable; run npm install');
   lines.push('');
   console.log(lines.join('\n'));
 });
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    console.error(`端口 ${PORT} 已被占用，换个端口启动：PORT=3001 node server.js`);
+    console.error(`Port ${PORT} is already in use. Retry with PORT=3001 node server.js`);
   } else {
-    console.error('服务启动失败：', err.message);
+    console.error('Server startup failed:', err.message);
   }
   process.exit(1);
 });
