@@ -142,7 +142,7 @@ try {
     hRes.status === 200 &&
       hJson.ok === true &&
       hJson.service === 'song-request' &&
-      hJson.version === '1.2.0' &&
+      hJson.version === '1.3.0' &&
       typeof hJson.uptimeSec === 'number' &&
       typeof hJson.clients === 'number' &&
       typeof hJson.accepting === 'boolean',
@@ -152,11 +152,12 @@ try {
   ok('First boot auto-seeds songs.json into empty DATA_DIR', fs.existsSync(SONGS_FILE));
 
   for (const [p, marker] of [
-    ['/', 'data-lang="ja"'],
-    ['/host', 'id="loginForm"'],
-    ['/admin', 'autocomplete="current-password"'],
-    ['/tokens.css', '--accent'],
-    ['/style.css', 'topbar-host'],
+    ['/', 'id="themeBtn"'],
+    ['/host', 'id="obsToggle"'],
+    ['/admin', 'id="songDeleteBtn"'],
+    ['/tokens.css', 'data-theme="light"'],
+    ['/style.css', 'host-song-row'],
+    ['/theme.js', 'SR_THEME'],
     ['/i18n.js', 'SR_I18N'],
     ['/app.js', 'EventSource'],
     ['/host.js', '/api/auth/login'],
@@ -173,13 +174,13 @@ try {
   ok('Path traversal is blocked', trav.status === 404 || !(await trav.text()).includes('http.createServer'));
 
   const unsafe = /innerHTML|outerHTML|insertAdjacentHTML|document\.write/;
-  const offenders = ['app.js', 'host.js', 'i18n.js'].filter((f) =>
+  const offenders = ['app.js', 'host.js', 'i18n.js', 'theme.js'].filter((f) =>
     unsafe.test(fs.readFileSync(path.join(DIR, 'public', f), 'utf8'))
   );
   ok('Zero unsafe DOM writes (innerHTML/document.write) in frontend JS', offenders.length === 0, offenders.join(', '));
 
   const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-  const emojiFiles = ['index.html', 'host.html', 'app.js', 'host.js', 'i18n.js'].filter((f) =>
+  const emojiFiles = ['index.html', 'host.html', 'app.js', 'host.js', 'i18n.js', 'theme.js'].filter((f) =>
     emojiRe.test(fs.readFileSync(path.join(DIR, 'public', f), 'utf8'))
   );
   ok('Zero emoji icons in public HTML/JS', emojiFiles.length === 0, emojiFiles.join(', '));
@@ -354,9 +355,10 @@ try {
     stageName: '大理古城弹唱夜',
     tipPrompt: '喜欢就请喝杯风花雪月',
     maxPending: 1,
+    defaultTheme: 'light',
   }, authHeaders);
-  ok('PUT /api/settings updates stage config', setRes.status === 200 && setRes.data.settings?.maxPending === 1);
-  ok('Audience SSE receives updated stage settings live', await waitEvent(A, mA, (e) => e.settings?.stageName === '大理古城弹唱夜' && e.settings?.maxPending === 1));
+  ok('PUT /api/settings updates stage config & defaultTheme', setRes.status === 200 && setRes.data.settings?.maxPending === 1 && setRes.data.settings?.defaultTheme === 'light');
+  ok('Audience SSE receives updated stage settings & defaultTheme live', await waitEvent(A, mA, (e) => e.settings?.stageName === '大理古城弹唱夜' && e.settings?.maxPending === 1 && e.settings?.defaultTheme === 'light'));
 
   const songs0 = A.latest().songs;
   ok('First request succeeds under maxPending=1', (await req({ songId: songs0[0].id, clientId: 'cidLIMIT' })).status === 200);
@@ -409,7 +411,7 @@ try {
   const meAfterRestart = await (await fetch(`${BASE}/api/auth/me`, { headers: authHeaders })).json();
   ok('HMAC session cookie survives server restart', meAfterRestart.authenticated === true);
   const stateAfterRestart = await (await fetch(`${BASE}/api/state`)).json();
-  ok('Stage settings survive server restart', stateAfterRestart.settings?.stageName === '大理古城弹唱夜');
+  ok('Stage settings & defaultTheme survive server restart', stateAfterRestart.settings?.stageName === '大理古城弹唱夜' && stateAfterRestart.settings?.defaultTheme === 'light');
 
   second.proc.kill('SIGTERM');
   await sleep(600);

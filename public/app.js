@@ -3,6 +3,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var I18N = window.SR_I18N;
+  var THEME = window.SR_THEME;
 
   function clientId() {
     var key = 'sr_cid';
@@ -32,7 +33,7 @@
     mine: [],
     hasTip: false,
     tipUpdatedAt: null,
-    settings: { stageName: '', tipPrompt: '', maxPending: 2 },
+    settings: { stageName: '', tipPrompt: '', maxPending: 2, defaultTheme: 'dark' },
   };
   var keyword = '';
   var activeTag = '__ALL__';
@@ -56,31 +57,53 @@
     return node;
   }
 
+  function svgEl(tag, attrs) {
+    var node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (var k in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, k)) node.setAttribute(k, attrs[k]);
+    }
+    return node;
+  }
+
   function svgNoteIcon() {
-    var ns = 'http://www.w3.org/2000/svg';
-    var svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('class', 'icon icon-sm');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    svg.setAttribute('aria-hidden', 'true');
-    var p = document.createElementNS(ns, 'path');
-    p.setAttribute('d', 'M9 18V5l12-2v13');
-    var c1 = document.createElementNS(ns, 'circle');
-    c1.setAttribute('cx', '6');
-    c1.setAttribute('cy', '18');
-    c1.setAttribute('r', '3');
-    var c2 = document.createElementNS(ns, 'circle');
-    c2.setAttribute('cx', '18');
-    c2.setAttribute('cy', '16');
-    c2.setAttribute('r', '3');
-    svg.appendChild(p);
-    svg.appendChild(c1);
-    svg.appendChild(c2);
+    var svg = svgEl('svg', {
+      class: 'icon icon-sm',
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    });
+    svg.appendChild(svgEl('path', { d: 'M9 18V5l12-2v13' }));
+    svg.appendChild(svgEl('circle', { cx: '6', cy: '18', r: '3' }));
+    svg.appendChild(svgEl('circle', { cx: '18', cy: '16', r: '3' }));
     return svg;
+  }
+
+  function svgPlusIcon() {
+    var svg = svgEl('svg', {
+      class: 'icon icon-sm',
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2.1',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    });
+    svg.appendChild(svgEl('line', { x1: '12', y1: '5', x2: '12', y2: '19' }));
+    svg.appendChild(svgEl('line', { x1: '5', y1: '12', x2: '19', y2: '12' }));
+    return svg;
+  }
+
+  function renderThemeToggle() {
+    if (!THEME) return;
+    var isDark = THEME.get() === 'dark';
+    $('themeIconSun').hidden = !isDark;
+    $('themeIconMoon').hidden = isDark;
+    $('themeBtn').setAttribute('aria-label', I18N.t(isDark ? 'themeToggleLight' : 'themeToggleDark'));
   }
 
   function myStatus(songId) {
@@ -93,6 +116,8 @@
 
   function renderStageOverrides() {
     var st = state.settings || {};
+    if (THEME && st.defaultTheme) THEME.applyStageDefault(st.defaultTheme);
+
     var brandEl = document.querySelector('.brand-title');
     if (brandEl) {
       brandEl.textContent = st.stageName ? st.stageName : I18N.t('brandAudience');
@@ -116,11 +141,31 @@
     $('connText').textContent = I18N.t(connected ? 'connected' : 'reconnecting');
   }
 
-  function renderNow() {
+  function renderLiveStrip() {
     var np = state.nowPlaying;
+    var waitN = state.waitingCount || 0;
     $('now').classList.toggle('playing', !!np);
+
+    var badge = $('openBadge');
+    badge.hidden = !!np;
+    if (!np) {
+      badge.textContent = I18N.t(state.accepting ? 'openBadge' : 'closedBadge');
+      badge.className = 'pill ' + (state.accepting ? 'pill-ok' : 'pill-closed');
+    }
+
+    $('nowEq').hidden = !np;
     $('nowIdle').hidden = !!np;
-    $('nowInfo').hidden = !np;
+    $('nowTitle').hidden = !np;
+    $('nowSub').hidden = !np;
+
+    var waitPill = $('waitPill');
+    if (waitN > 0) {
+      waitPill.hidden = false;
+      waitPill.textContent = I18N.t('waitAhead', { n: waitN });
+    } else {
+      waitPill.hidden = true;
+    }
+
     if (np) {
       $('nowTitle').textContent = np.title;
       var parts = [];
@@ -128,16 +173,11 @@
       if (np.nickname) parts.push(I18N.t('requestedBy', { name: np.nickname }));
       $('nowArtist').textContent = parts.join(' · ');
     } else {
-      $('nowIdle').textContent = I18N.t(state.accepting ? 'nowIdleOpen' : 'nowIdlePaused');
+      $('nowIdle').textContent = state.accepting
+        ? (waitN > 0 ? I18N.t('waitAhead', { n: waitN }) : I18N.t('nowIdleOpen'))
+        : I18N.t('nowIdlePaused');
+      if (waitN > 0) waitPill.hidden = true;
     }
-  }
-
-  function renderStatus() {
-    var badge = $('openBadge');
-    badge.textContent = I18N.t(state.accepting ? 'openBadge' : 'closedBadge');
-    badge.className = 'pill ' + (state.accepting ? 'pill-ok' : 'pill-closed');
-    var n = state.waitingCount || 0;
-    $('waitInfo').textContent = n > 0 ? I18N.t('waitAhead', { n: n }) : I18N.t('waitNone');
   }
 
   function renderMine() {
@@ -216,6 +256,7 @@
     });
 
     $('songCount').textContent = I18N.t('songCountUnit', { n: shown.length });
+    box.hidden = shown.length === 0;
     $('noResult').hidden = shown.length !== 0;
 
     shown.forEach(function (s) {
@@ -224,23 +265,24 @@
       btn.type = 'button';
 
       var meta = el('div', 'item-body');
-      var titleRow = el('div', 'item-title');
-      titleRow.appendChild(el('span', '', s.title));
-      if (s.tag && activeTag === '__ALL__') {
-        titleRow.appendChild(el('span', 'song-tag', I18N.tagLabel(s.tag)));
-      }
-      meta.appendChild(titleRow);
-      if (s.artist) meta.appendChild(el('div', 'item-sub', s.artist));
+      meta.appendChild(el('div', 'item-title', s.title));
+      var subParts = [];
+      if (s.artist) subParts.push(s.artist);
+      if (s.tag && activeTag === '__ALL__') subParts.push(I18N.tagLabel(s.tag));
+      if (subParts.length) meta.appendChild(el('div', 'item-sub', subParts.join(' · ')));
       btn.appendChild(meta);
 
-      var ctaText = picked
-        ? I18N.t(picked.status === 'playing' ? 'actionPlaying' : 'actionPicked')
-        : I18N.t('actionPick');
-      btn.appendChild(el('span', 'song-cta', ctaText));
-
       if (picked) {
+        var isPlaying = picked.status === 'playing';
+        btn.appendChild(el('span', 'song-state-pill' + (isPlaying ? ' playing' : ''), I18N.t(isPlaying ? 'actionPlaying' : 'actionPicked')));
         btn.disabled = true;
       } else {
+        var hit = el('span', 'song-add-hit');
+        var circle = el('span', 'song-add-circle');
+        circle.appendChild(svgPlusIcon());
+        hit.appendChild(circle);
+        btn.appendChild(hit);
+        btn.setAttribute('aria-label', I18N.t('actionPick') + ' ' + s.title);
         btn.addEventListener('click', function () { openSheet(s); });
       }
       box.appendChild(btn);
@@ -272,10 +314,10 @@
 
   function renderAll() {
     I18N.applyDom('audience');
+    renderThemeToggle();
     renderStageOverrides();
     renderConn();
-    renderNow();
-    renderStatus();
+    renderLiveStrip();
     renderMine();
     renderChips();
     renderSongs();
@@ -291,6 +333,8 @@
       return;
     }
     pendingSong = song;
+    $('sheetStepConfirm').hidden = false;
+    $('sheetStepTip').hidden = true;
     $('pickName').textContent = song.title + (song.artist ? ' · ' + song.artist : '');
     $('nick').value = savedNick();
     $('msg').value = '';
@@ -298,9 +342,26 @@
     setTimeout(function () { $('nick').focus(); }, 60);
   }
 
+  function showPostRequestTip(position) {
+    pendingSong = null;
+    $('sheetStepConfirm').hidden = true;
+    $('sheetStepTip').hidden = false;
+    $('postReqTitle').textContent = I18N.t('postReqTipTitle', { n: position });
+    $('postReqTipPrompt').textContent = (state.settings && state.settings.tipPrompt) || I18N.t('tipTitle');
+    var frame = $('postReqTipFrame');
+    frame.textContent = '';
+    var img = document.createElement('img');
+    img.className = 'tip-img';
+    img.alt = $('postReqTipPrompt').textContent;
+    img.src = '/tip.png?v=' + encodeURIComponent(String(state.tipUpdatedAt || '1'));
+    frame.appendChild(img);
+  }
+
   function closeSheet() {
     pendingSong = null;
     $('mask').classList.remove('show');
+    $('sheetStepConfirm').hidden = false;
+    $('sheetStepTip').hidden = true;
   }
 
   function submit() {
@@ -324,8 +385,12 @@
         toast(I18N.errMessage(res.data, 'toastRequestFailed'), true);
         return;
       }
-      closeSheet();
-      toast(I18N.t('toastQueued', { n: res.data.position }));
+      if (state.hasTip) {
+        showPostRequestTip(res.data.position);
+      } else {
+        closeSheet();
+        toast(I18N.t('toastQueued', { n: res.data.position }));
+      }
     }).catch(function () {
       toast(I18N.t('toastNetworkErr'), true);
     }).then(function () {
@@ -337,18 +402,20 @@
   function applyState(next) {
     state = next;
     renderStageOverrides();
-    renderNow();
-    renderStatus();
+    renderLiveStrip();
     renderMine();
     renderChips();
     renderSongs();
     renderTip();
   }
 
-  I18N.bindSwitcher(function () {
-    renderAll();
-  });
+  I18N.bindSwitcher(function () { renderAll(); });
+  if (THEME) {
+    THEME.onChange(renderThemeToggle);
+    $('themeBtn').addEventListener('click', function () { THEME.toggle(); });
+  }
   I18N.applyDom('audience');
+  renderThemeToggle();
   renderStageOverrides();
 
   var es = new EventSource('/api/events?clientId=' + encodeURIComponent(CID));
@@ -367,6 +434,7 @@
     renderSongs();
   });
   $('cancelBtn').addEventListener('click', closeSheet);
+  $('postReqDoneBtn').addEventListener('click', closeSheet);
   $('sendBtn').addEventListener('click', submit);
   $('mask').addEventListener('click', function (e) { if (e.target === $('mask')) closeSheet(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });

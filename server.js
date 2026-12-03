@@ -62,6 +62,7 @@ let settings = {
   stageName: '',
   tipPrompt: '',
   maxPending: DEFAULT_MAX_PENDING,
+  defaultTheme: 'dark',
 };
 let tipMeta = { hasTip: false, updatedAt: null, mime: 'image/png', size: 0 };
 
@@ -303,10 +304,12 @@ function load() {
 
   const savedSettings = readJson(SETTINGS_FILE, null);
   if (savedSettings && typeof savedSettings === 'object') {
+    const dt = savedSettings.defaultTheme;
     settings = {
       stageName: clean(savedSettings.stageName || '', 40),
       tipPrompt: clean(savedSettings.tipPrompt || '', 80),
       maxPending: clampInt(savedSettings.maxPending, 1, 10, DEFAULT_MAX_PENDING),
+      defaultTheme: dt === 'light' || dt === 'system' || dt === 'dark' ? dt : 'dark',
     };
   }
 
@@ -424,6 +427,7 @@ function audienceState(clientId) {
       stageName: settings.stageName,
       tipPrompt: settings.tipPrompt,
       maxPending: settings.maxPending,
+      defaultTheme: settings.defaultTheme,
     },
   };
 }
@@ -453,6 +457,7 @@ function hostState(req) {
       stageName: settings.stageName,
       tipPrompt: settings.tipPrompt,
       maxPending: settings.maxPending,
+      defaultTheme: settings.defaultTheme,
       accepting,
     },
     stats: {
@@ -1095,6 +1100,9 @@ const server = http.createServer(async (req, res) => {
     if (typeof body.stageName === 'string') settings.stageName = clean(body.stageName, 40);
     if (typeof body.tipPrompt === 'string') settings.tipPrompt = clean(body.tipPrompt, 80);
     if (body.maxPending !== undefined) settings.maxPending = clampInt(body.maxPending, 1, 10, settings.maxPending);
+    if (body.defaultTheme === 'dark' || body.defaultTheme === 'light' || body.defaultTheme === 'system') {
+      settings.defaultTheme = body.defaultTheme;
+    }
     if (typeof body.accepting === 'boolean') {
       accepting = body.accepting;
       persist();

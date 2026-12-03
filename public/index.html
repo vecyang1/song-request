@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>现场点歌</title>
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -21,6 +22,18 @@
       <h1 class="brand-title" data-i18n="brandAudience">现场点歌</h1>
     </div>
     <div class="top-actions">
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
+        <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2"></path><path d="M12 20v2"></path>
+          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+          <path d="M2 12h2"></path><path d="M20 12h2"></path>
+          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+        </svg>
+        <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
       <div class="lang-switch" role="group" aria-label="Language">
         <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
         <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
@@ -29,52 +42,44 @@
     </div>
   </header>
 
-  <section class="card now-card" id="now">
-    <div class="now-head">
-      <span class="live-label">
-        <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span data-i18n="nowPlayingLabel">正在演唱</span>
-      </span>
-      <span class="conn" id="conn"><span class="conn-dot"></span><span id="connText" data-i18n="connected">实时同步</span></span>
+  <section class="live-strip" id="now" aria-live="polite">
+    <div class="live-strip-row">
+      <div class="live-strip-main">
+        <span id="openBadge" class="pill pill-ok" data-i18n="openBadge">开放中</span>
+        <span class="eq" id="nowEq" hidden aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="live-strip-idle" id="nowIdle" data-i18n="nowIdleOpen">空闲，点完即唱</span>
+        <span class="live-strip-title" id="nowTitle" hidden></span>
+      </div>
+      <div class="live-strip-right">
+        <span class="pill tabular" id="waitPill" hidden></span>
+        <span class="conn" id="conn"><span class="conn-dot"></span><span id="connText" data-i18n="connected">实时</span></span>
+      </div>
     </div>
-    <p class="now-idle" id="nowIdle" data-i18n="nowIdleOpen">还没开唱，先点一首</p>
-    <div id="nowInfo" hidden>
-      <div class="now-title" id="nowTitle"></div>
-      <div class="now-artist" id="nowArtist"></div>
+    <div class="live-strip-sub" id="nowSub" hidden>
+      <span id="nowArtist"></span>
     </div>
   </section>
 
-  <div class="status-row">
-    <div class="status-left">
-      <span id="openBadge" class="pill pill-ok" data-i18n="openBadge">点歌开放中</span>
-      <span id="waitInfo" class="wait-text tabular" data-i18n="waitNone">当前空闲，点完即唱</span>
-    </div>
-  </div>
-
-  <section id="mineWrap" hidden>
+  <section class="mine-wrap" id="mineWrap" hidden>
     <div class="section-head">
       <h2 class="section-title" data-i18n="myRequests">我点的歌</h2>
     </div>
     <div class="mine-list" id="mine"></div>
   </section>
 
-  <div class="section-head">
-    <h2 class="section-title" data-i18n="repertoire">今日歌单</h2>
-    <span class="section-meta tabular" id="songCount"></span>
-  </div>
-
-  <div class="search-box">
+  <div class="search-box has-count">
     <svg class="icon search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="11" cy="11" r="8"></circle>
       <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
     </svg>
-    <input class="input" type="search" id="q" placeholder="搜索歌名或原唱" data-i18n-placeholder="searchPlaceholder" autocomplete="off">
+    <input class="input" type="search" id="q" placeholder="搜歌名或原唱" data-i18n-placeholder="searchPlaceholder" autocomplete="off">
+    <span class="search-count tabular" id="songCount"></span>
   </div>
 
   <div class="chips" id="chips" role="tablist"></div>
 
   <div class="song-list" id="songs"></div>
-  <div class="empty" id="noResult" hidden data-i18n="noSongsFound">未找到匹配曲目</div>
+  <div class="empty" id="noResult" hidden data-i18n="noSongsFound">无匹配曲目</div>
 
   <section class="card tip-card" id="tipCard" hidden>
     <div class="tip-head">
@@ -93,24 +98,34 @@
     <p class="tip-note" data-i18n="tipNote">长按识别或截图扫码打赏</p>
   </section>
 
-  <footer class="foot-note" data-i18n="footerAudience">点歌后按顺序演唱，每人最多同时排 2 首</footer>
+  <footer class="foot-note" data-i18n="footerAudience">按序演唱 · 每人最多 2 首</footer>
 </div>
 
 <div class="mask" id="mask" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="sheet">
-    <h3 class="sheet-title" id="sheetTitle" data-i18n="sheetTitle">确认点歌</h3>
-    <p class="sheet-pick" id="pickName">—</p>
-    <div class="field">
-      <label for="nick" data-i18n="nickLabel">你的称呼</label>
-      <input class="input" type="text" id="nick" maxlength="20" placeholder="匿名朋友" data-i18n-placeholder="nickPlaceholder" autocomplete="off">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <div id="sheetStepConfirm">
+      <h3 class="sheet-title" id="sheetTitle" data-i18n="sheetTitle">点这首歌</h3>
+      <p class="sheet-pick" id="pickName">—</p>
+      <div class="field">
+        <label for="nick" data-i18n="nickLabel">称呼</label>
+        <input class="input" type="text" id="nick" maxlength="20" placeholder="留空匿名" data-i18n-placeholder="nickPlaceholder" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="msg" data-i18n="msgLabel">留言</label>
+        <textarea class="textarea" id="msg" rows="2" maxlength="60" placeholder="选填，写一句话或送给某人" data-i18n-placeholder="msgPlaceholder"></textarea>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-ghost btn-grow" id="cancelBtn" type="button" data-i18n="cancel">取消</button>
+        <button class="btn btn-primary btn-grow" id="sendBtn" type="button" data-i18n="confirmRequest">提交点歌</button>
+      </div>
     </div>
-    <div class="field">
-      <label for="msg" data-i18n="msgLabel">想说的话</label>
-      <textarea class="textarea" id="msg" rows="2" maxlength="60" placeholder="选填，例如送给身边的朋友" data-i18n-placeholder="msgPlaceholder"></textarea>
-    </div>
-    <div class="btn-row">
-      <button class="btn btn-ghost btn-grow" id="cancelBtn" type="button" data-i18n="cancel">取消</button>
-      <button class="btn btn-primary btn-grow" id="sendBtn" type="button" data-i18n="confirmRequest">提交点歌</button>
+    <div id="sheetStepTip" class="sheet-tip-step" hidden>
+      <h3 class="sheet-title tabular" id="postReqTitle"></h3>
+      <p class="item-sub" id="postReqTipPrompt"></p>
+      <div class="tip-img-frame" id="postReqTipFrame"></div>
+      <p class="tip-note" data-i18n="tipNote">长按识别或截图扫码打赏</p>
+      <button class="btn btn-primary full-width" id="postReqDoneBtn" type="button" data-i18n="btnDone">完成</button>
     </div>
   </div>
 </div>

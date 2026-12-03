@@ -1,5 +1,5 @@
 ---
-name: Song Request — Acoustic Dusk
+name: Song Request — Acoustic Dusk & Dali Daylight
 colors:
   surface: '#14141b'
   surface-container: '#1c1c26'
@@ -11,7 +11,7 @@ colors:
   secondary: '#f43f5e'
   tertiary: '#22c55e'
   background: '#0b0b0f'
-  outline: '#9398a8'
+  outline: '#9499ab'
 typography:
   headline-h1:
     fontFamily: PingFang SC
@@ -39,43 +39,46 @@ spacing:
 
 ## Brand & Style
 
-Acoustic Dusk is a minimalist, high-contrast dark stage interface built for outdoor live busking. Both routes (`/` public audience request flow and `/host` / `/admin` singer operator console) prioritize immediate legibility in dusk and evening light, instant scan-and-order ergonomics inside mobile browsers (`390px`), and zero decorative clutter.
+Song Request pairs two high-contrast, minimalist surfaces engineered for outdoor live busking across both dusk and afternoon sun:
 
-Executable CSS token authority lives exclusively in `public/tokens.css`, consumed by `public/style.css`.
+- **Dark Stage (`:root`, default)**: Deep obsidian ground (`--bg`) with elevated charcoal cards and warm acoustic amber accents for evening sets without glare.
+- **Dali Warm Daylight (`:root[data-theme="light"]`)**: Warm limestone paper ground with crisp white containers and deep terracotta-amber accents (`>= 5:1` contrast) for bright outdoor sun readability.
+
+Executable CSS token authority lives exclusively in `public/tokens.css`, consumed by `public/style.css` and switched early by `public/theme.js` (`localStorage['sr_theme']` -> stage `settings.defaultTheme` -> `dark`).
 
 ## Colors
 
-All color tokens are defined once in `public/tokens.css` (`:root`) and referenced via CSS custom properties in `public/style.css`:
+All color tokens are defined once in `public/tokens.css` (`:root` and `:root[data-theme="light"]`) and referenced via CSS custom properties in `public/style.css`:
 
-- **Surfaces (Dark Stage)**: Deep obsidian ground (`--bg`) with elevated charcoal cards (`--surface-1`, `--surface-2`) and subtle hairline borders (`--border-subtle`, `--border-strong`). White QR framing (`--surface-qr`) ensures reliable camera scanning.
-- **Text & Contrast**: Primary headings and body ink (`--text-primary`) achieve >15:1 contrast on cards; secondary (`--text-secondary`) and muted (`--text-muted`) exceed WCAG AA (`>= 4.5:1`). Accent CTA labels use dark ink (`--text-on-accent`) on warm amber (`--accent`) for >10:1 contrast.
-- **Semantic Accents**: Warm acoustic amber (`--accent`) marks primary actions, active selections, and host-only singer key/capo teleprompter pills (`.key-badge`); live rose (`--live`) signals Now Playing state; emerald (`--ok`) signals open requests and healthy SSE/HTTP probes; crimson (`--danger`, `--danger-hover`) signals destructive actions with `>= 6:1` hover contrast.
+- **Surfaces & Hairlines**: Unified container cards (`--surface-1`) with subtle inner dividers (`--hairline`) eliminate per-row boxed clutter across long setlists. White QR framing (`--surface-qr`) ensures reliable camera scanning in both themes.
+- **Text & Contrast**: Primary ink (`--text-primary`) exceeds 16:1 contrast on both surfaces; secondary (`--text-secondary`) and muted (`--text-muted`) exceed WCAG AA (`>= 5.8:1`).
+- **Semantic Accents**: `--accent` and `--accent-text` mark primary sheet CTAs, active controls, and host-only Capo/Key teleprompter badges; `--live` / `--live-text` indicate Now Playing; `--ok` / `--ok-text` indicate open requests and healthy probes; `--danger` / `--danger-hover` mark destructive actions.
 
 ## Typography
 
-- **Font Family**: Single system UI sans stack (`--font-sans`) covering Simplified Chinese, English, and Japanese with zero webfont download latency on outdoor mobile networks.
-- **3-Size Body Scale**: `--text-sm` (`13px` legibility floor for metadata, key/capo badges, and pills), `--text-base` (`15px` for song titles, inputs, buttons), `--text-lg` (`18px` for now-playing title, modal headings, and stat counters), plus compact display `h1` (`--text-display`, `22px`).
-- **Numeric Rhythm**: All queue positions, counts, latency readings, and uptime values apply `.tabular` (`font-variant-numeric: tabular-nums`).
-- **Strict Single-Language i18n**: `public/i18n.js` renders strict single-language copy for `zh` (default), `en`, and `ja` with zero bilingual parentheticals.
+- **Font Family**: Single system UI sans stack (`--font-sans`) covering Simplified Chinese, English, and Japanese with zero webfont download latency on outdoor 4G connections.
+- **3-Size Body Scale**: `--text-sm` (`13px` legibility floor), `--text-base` (`15px` titles, inputs, buttons), `--text-lg` (`18px` headings and stat figures), plus compact display `h1` (`--text-display`, `22px`).
+- **Numeric Rhythm**: Queue ranks, song counts, latency readings, and uptime values use `.tabular` (`font-variant-numeric: tabular-nums`).
+- **Strict Single-Language i18n**: `public/i18n.js` renders concise, strict single-language copy for `zh` (default), `en`, and `ja` with zero bilingual parentheticals.
 
 ## Layout & Spacing
 
-- **Opening-Screen Directness**: `/` opens directly into Now Playing and the searchable setlist; `/host` opens directly into the Login Gate when unauthenticated or live observability + queue controls when authenticated.
-- **Responsive Topbar**: `.topbar` wraps cleanly below `520px` so `.topbar-host .brand` occupies row 1 without ellipsis clipping and `.topbar-host .top-actions` spans row 2 evenly.
-- **Touch Floor**: All interactive controls enforce `--touch-min: 44px` minimum height with zero horizontal overflow.
+- **Above-the-Fold Priority**: `/` merges header status and Now Playing into a single compact live strip plus inline-count search so 6+ songs appear immediately above the fold on `390x844` mobile. `/host` collapses observability into a 48px live strip (`#obsToggle`) that expands on tap into full diagnostics (`#obsDrawer`).
+- **Hairline Lists**: Both `/` and `/host` Song Manager use unified hairline-divided lists instead of repeated bordered cards or repeated primary button walls.
+- **Touch Floor**: All interactive controls enforce `--touch-min: 44px` minimum hit target with zero horizontal overflow.
 
 ## Components
 
 ### Buttons
-- Primary: `.btn-primary` uses `--accent` background with `--text-on-accent` ink and explicit `160ms cubic-bezier(0.22, 1, 0.36, 1)` hover transitions.
-- Secondary: `.btn-ghost` and `.btn-sm` use elevated `--surface-2` with subtle hairline borders; `.btn-danger` uses translucent crimson resting state and `--danger-hover` on hover.
+- Primary: Reserved for the single confirmation CTA inside bottom sheets and settings save (`.btn-primary` with `--accent` background and `--text-on-accent` ink).
+- Row Actions: `/` uses a subtle `30px` circular ghost `+` icon inside a `44x44px` hit box; `/host` uses a native iOS-style toggle switch (`role="switch"`) per song row and moves edit/delete cleanly into the Edit Bottom Sheet.
 
 ### Cards & Containers
-- `.card`, `.now-card`, `.song-row`, `.qrow`, and `.obs-tile` share consistent radius tokens (`--radius-md`, `--radius-lg`) and hairline borders without heavy blur filters.
-- `.lang-switch`, `.tabs`, and `.seg-filter` use compact segmented controls rather than bordered button walls.
+- `.song-list` groups hairline-divided `.song-row` / `.host-song-row` items cleanly.
+- `.sheet` slides up as a bottom sheet on mobile (`border-radius: var(--radius-sheet)`) with a subtle top grabber bar; on `/` it optionally transitions into a post-request Tip QR confirmation when a tip code is configured.
 
 ### Inputs
-- `.input` and `.textarea` meet `44px` minimum height, highlight with `--accent` border on focus, expose visible `:focus-visible` rings (`--focus-ring`), and support password-manager autofill on the operator login form (`autocomplete="username"` / `autocomplete="current-password"`).
+- `.input` and `.textarea` enforce `44px` minimum height, highlight with `--accent` border on focus, expose `:focus-visible` rings (`--focus-ring`), use `inputmode="numeric"` for numeric limits, and support password-manager autofill on the operator login form.
 
 ## Do's and Don'ts
 
@@ -85,7 +88,7 @@ All color tokens are defined once in `public/tokens.css` (`:root`) and reference
 - Create dynamic DOM nodes safely with `document.createElement` / `textContent` (zero `innerHTML`).
 
 ### Don't
-- Never use emoji characters as UI icons.
-- Never use `transition: all` or text smaller than `13px` above the fold.
+- Never use emoji characters as UI icons or decorative hero banners above song lists.
+- Never use `transition: all`, raw color/motion literals outside `public/tokens.css`, or text smaller than `13px` above the fold.
 - Never expose host-only `keyNote` or hidden songs on the public `/` surface.
 - Never render mixed bilingual labels in a single active locale.

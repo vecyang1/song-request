@@ -1,8 +1,8 @@
 {
   "name": "song-request",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
-  "description": "Live busking QR song-request H5 with tri-lingual UI, session-authenticated host console, singer key/capo teleprompter, and SSE sync",
+  "description": "Live busking QR song-request H5 with dual-surface dark/daylight themes, tri-lingual UI, session-authenticated host console, singer key/capo teleprompter, and SSE sync",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>主持人控制台</title>
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -28,6 +29,18 @@
     </div>
     <div class="top-actions">
       <span class="conn off" id="conn"><span class="conn-dot"></span><span id="connText" data-i18n="invalidKeyStatus">未登录</span></span>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
+        <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2"></path><path d="M12 20v2"></path>
+          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+          <path d="M2 12h2"></path><path d="M20 12h2"></path>
+          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+        </svg>
+        <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
       <div class="lang-switch" role="group" aria-label="Language">
         <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
         <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
@@ -38,8 +51,8 @@
   </header>
 
   <section id="gate" class="card gate-card" hidden>
-    <h2 class="sheet-title" data-i18n="gateTitle">登录主持人控制台</h2>
-    <p class="gate-hint" data-i18n="gateHint">输入主持人密钥以管理队列、歌单和现场配置</p>
+    <h2 class="sheet-title" data-i18n="gateTitle">登录控制台</h2>
+    <p class="gate-hint" data-i18n="gateHint">输入密钥进入控制台</p>
     <form id="loginForm" method="post" action="/api/auth/login">
       <div class="field">
         <label for="gateUser" data-i18n="gateUserLabel">账号</label>
@@ -47,42 +60,62 @@
       </div>
       <div class="field">
         <label for="gateKey" data-i18n="gatePassLabel">主持人密钥</label>
-        <input class="input" type="password" id="gateKey" name="password" placeholder="输入主持人密钥" data-i18n-placeholder="gatePlaceholder" autocomplete="current-password" required>
+        <input class="input" type="password" id="gateKey" name="password" placeholder="输入密钥" data-i18n-placeholder="gatePlaceholder" autocomplete="current-password" required>
       </div>
-      <button class="btn btn-primary full-width" id="gateBtn" type="submit" data-i18n="gateEnter">登录控制台</button>
+      <button class="btn btn-primary full-width" id="gateBtn" type="submit" data-i18n="gateEnter">登录</button>
     </form>
   </section>
 
   <main id="app" hidden>
 
-    <section class="obs-grid" aria-label="Live metrics">
-      <div class="obs-tile">
-        <div class="obs-val tabular" id="stClients">0</div>
-        <div class="obs-label" data-i18n="statListeners">在线连接</div>
-      </div>
-      <div class="obs-tile">
-        <div class="obs-val tabular" id="stQueue">0</div>
-        <div class="obs-label" data-i18n="statQueue">排队待唱</div>
-      </div>
-      <div class="obs-tile">
-        <div class="obs-val tabular" id="stSongs">0/0</div>
-        <div class="obs-label" data-i18n="statSongs">可点曲目</div>
-      </div>
-      <div class="obs-tile">
-        <div class="obs-val" id="stTip">—</div>
-        <div class="obs-label" data-i18n="statTip">打赏码</div>
-      </div>
-    </section>
+    <section class="obs-shell" aria-label="Live observability">
+      <button class="obs-summary" id="obsToggle" type="button" aria-expanded="false" aria-controls="obsDrawer">
+        <span class="obs-summary-items tabular">
+          <span class="conn" id="obsConn"><span class="conn-dot"></span><span id="obsConnText" data-i18n="connected">实时</span></span>
+          <span class="obs-sep" aria-hidden="true">·</span>
+          <span id="obsSumClients">1人</span>
+          <span class="obs-sep" aria-hidden="true">·</span>
+          <span id="obsSumQueue">队列 0</span>
+          <span class="obs-sep" aria-hidden="true">·</span>
+          <span id="obsSumSongs">0/0</span>
+          <span class="obs-sep" aria-hidden="true">·</span>
+          <span id="obsSumHealth" data-i18n="healthChecking">检测中</span>
+        </span>
+        <svg class="icon icon-sm obs-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
 
-    <section class="health-bar" aria-label="Service health">
-      <div class="health-meta">
-        <span class="pill" id="healthPill" data-i18n="healthChecking">检测中</span>
-        <span class="tabular" id="healthUptime">—</span>
-        <span id="healthUrl"></span>
-      </div>
-      <div class="btn-row">
-        <button class="btn-sm" id="probeHealthBtn" type="button" data-i18n="healthProbeBtn">检测健康</button>
-        <button class="btn-sm accent" id="simReqBtn" type="button" data-i18n="simRequestBtn">模拟点歌</button>
+      <div class="obs-drawer" id="obsDrawer" hidden>
+        <div class="obs-grid">
+          <div class="obs-tile">
+            <div class="obs-val tabular" id="stClients">0</div>
+            <div class="obs-label" data-i18n="statListeners">在线连接</div>
+          </div>
+          <div class="obs-tile">
+            <div class="obs-val tabular" id="stQueue">0</div>
+            <div class="obs-label" data-i18n="statQueue">排队待唱</div>
+          </div>
+          <div class="obs-tile">
+            <div class="obs-val tabular" id="stSongs">0/0</div>
+            <div class="obs-label" data-i18n="statSongs">可点曲目</div>
+          </div>
+          <div class="obs-tile">
+            <div class="obs-val" id="stTip">—</div>
+            <div class="obs-label" data-i18n="statTip">打赏码</div>
+          </div>
+        </div>
+        <div class="obs-diag-row">
+          <div class="health-meta">
+            <span class="pill" id="healthPill" data-i18n="healthChecking">检测中</span>
+            <span class="tabular" id="healthUptime">—</span>
+            <span id="healthUrl"></span>
+          </div>
+          <div class="btn-row">
+            <button class="btn-sm" id="probeHealthBtn" type="button" data-i18n="healthProbeBtn">检测健康</button>
+            <button class="btn-sm accent" id="simReqBtn" type="button" data-i18n="simRequestBtn">模拟点歌</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -117,12 +150,21 @@
 
     <section id="tab-songs" hidden>
       <div class="toolbar-stack">
-        <div class="search-box">
-          <svg class="icon search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <input class="input" type="search" id="songSearch" placeholder="搜歌名、原唱或调式备注" data-i18n-placeholder="songSearchPlaceholder" autocomplete="off">
+        <div class="toolbar-search-row">
+          <div class="search-box">
+            <svg class="icon search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input class="input" type="search" id="songSearch" placeholder="搜歌名、原唱或调式" data-i18n-placeholder="songSearchPlaceholder" autocomplete="off">
+          </div>
+          <button class="btn-sm accent" id="openAddSongBtn" type="button">
+            <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span data-i18n="btnNewSong">新增</span>
+          </button>
         </div>
         <div class="toolbar-row">
           <div class="seg-filter" role="tablist">
@@ -131,66 +173,71 @@
             <button class="seg-btn" type="button" data-vis="hidden" aria-selected="false" data-i18n="visHidden">已隐藏</button>
           </div>
           <div class="btn-row">
-            <button class="btn-sm accent" id="openAddSongBtn" type="button" data-i18n="btnNewSong">新增曲目</button>
-            <button class="btn-sm" id="openImportBtn" type="button" data-i18n="btnBatchImport">批量导入</button>
-            <button class="btn-sm" id="exportSongsBtn" type="button" data-i18n="btnExportJson">导出备份</button>
+            <span class="section-meta tabular" id="songCount"></span>
+            <button class="btn-sm" id="openImportBtn" type="button" data-i18n="btnBatchImport">导入</button>
+            <button class="btn-sm" id="exportSongsBtn" type="button" data-i18n="btnExportJson">备份</button>
           </div>
         </div>
       </div>
 
-      <div class="section-head">
-        <h2 class="section-title" data-i18n="currentSongs">曲目列表</h2>
-        <span class="section-meta tabular" id="songCount"></span>
-      </div>
-      <div class="q-list" id="songBox"></div>
+      <div class="song-list" id="songBox"></div>
+      <div class="empty" id="songEmpty" hidden data-i18n="emptySongs">无匹配曲目</div>
     </section>
 
     <section id="tab-settings" hidden>
       <div class="card switch-card">
         <div>
-          <div class="switch-title" data-i18n="acceptTitle">开放观众点歌</div>
-          <div class="switch-hint" id="acceptHint" data-i18n="acceptHintOn">观众扫码即可提交点歌</div>
+          <div class="switch-title" data-i18n="acceptTitle">开放点歌</div>
+          <div class="switch-hint" id="acceptHint" data-i18n="acceptHintOn">观众可扫码点歌</div>
         </div>
         <button class="toggle on" id="acceptToggle" type="button" role="switch" aria-checked="true" data-i18n-aria="acceptTitle"></button>
       </div>
 
       <div class="card settings-card">
         <div class="section-head">
-          <h2 class="section-title" data-i18n="stageSettingsTitle">现场展示与规则</h2>
+          <h2 class="section-title" data-i18n="stageSettingsTitle">现场配置</h2>
         </div>
         <div class="field">
           <label for="setStageName" data-i18n="fieldStageName">舞台名称</label>
           <input class="input" type="text" id="setStageName" maxlength="40" placeholder="留空使用默认名称" data-i18n-placeholder="fieldStageNamePh">
         </div>
         <div class="field">
-          <label for="setTipPrompt" data-i18n="fieldTipPrompt">打赏卡片引导语</label>
+          <label for="setTipPrompt" data-i18n="fieldTipPrompt">打赏引导语</label>
           <input class="input" type="text" id="setTipPrompt" maxlength="80" placeholder="留空使用默认文案" data-i18n-placeholder="fieldTipPromptPh">
         </div>
         <div class="field">
           <label for="setMaxPending" data-i18n="fieldMaxPending">每人最多同时排几首</label>
-          <input class="input tabular" type="number" id="setMaxPending" min="1" max="10" value="2">
+          <input class="input tabular" type="number" inputmode="numeric" id="setMaxPending" min="1" max="10" value="2">
+        </div>
+        <div class="field">
+          <label data-i18n="fieldDefaultTheme">默认界面主题</label>
+          <div class="seg-filter full-grid" id="defaultThemeSeg" role="radiogroup">
+            <button class="seg-btn active" type="button" data-default-theme="dark" role="radio" aria-checked="true" data-i18n="themeDark">暗色舞台</button>
+            <button class="seg-btn" type="button" data-default-theme="light" role="radio" aria-checked="false" data-i18n="themeLight">大理日光</button>
+            <button class="seg-btn" type="button" data-default-theme="system" role="radio" aria-checked="false" data-i18n="themeSystem">跟随系统</button>
+          </div>
         </div>
         <button class="btn btn-primary full-width" id="saveSettingsBtn" type="button" data-i18n="saveSettingsBtn">保存设置</button>
       </div>
 
       <div class="card tip-upload-box">
-        <h2 class="section-title" data-i18n="tipMgrTitle">现场打赏收款码</h2>
-        <p class="item-sub tip-desc" data-i18n="tipMgrDesc">上传微信或支付宝收款码，观众端实时显示。支持 PNG、JPEG、WebP，不超过 2MB。</p>
+        <h2 class="section-title" data-i18n="tipMgrTitle">打赏收款码</h2>
+        <p class="item-sub tip-desc" data-i18n="tipMgrDesc">支持 PNG / JPEG / WebP，最大 2MB</p>
         <div id="tipPreviewWrap" hidden>
           <div class="tip-img-frame" id="hostTipFrame"></div>
         </div>
-        <div class="empty full-width" id="tipEmptyBox" data-i18n="tipEmpty">尚未上传收款码，观众端不展示打赏区域</div>
+        <div class="empty full-width" id="tipEmptyBox" data-i18n="tipEmpty">未上传收款码</div>
         <input class="file-input-hidden" type="file" id="tipFileInput" accept="image/png,image/jpeg,image/webp">
         <div class="btn-row full-width">
           <button class="btn btn-primary btn-grow" id="tipUploadBtn" type="button" data-i18n="tipUploadBtn">上传收款码</button>
-          <button class="btn btn-danger btn-grow" id="tipRemoveBtn" type="button" hidden data-i18n="tipRemoveBtn">移除收款码</button>
+          <button class="btn btn-danger btn-grow" id="tipRemoveBtn" type="button" hidden data-i18n="tipRemoveBtn">移除</button>
         </div>
       </div>
     </section>
 
     <section id="tab-qr" hidden>
       <div class="card qr-card">
-        <h2 class="section-title" data-i18n="qrAudienceTitle">观众点歌二维码</h2>
+        <h2 class="section-title" data-i18n="qrAudienceTitle">观众点歌码</h2>
         <div class="qr-frame" id="qrImg"></div>
         <div class="url-box" id="qrUrl" data-i18n="qrLoading">生成中</div>
         <div class="btn-row">
@@ -200,23 +247,24 @@
       </div>
 
       <div class="card qr-card">
-        <h2 class="section-title" data-i18n="qrHostTitle">主持人控制台二维码</h2>
+        <h2 class="section-title" data-i18n="qrHostTitle">控制台登录码</h2>
         <div class="qr-frame" id="qrImgHost"></div>
         <div class="url-box" id="qrUrlHost" data-i18n="qrLoading">生成中</div>
         <div class="btn-row">
           <button class="btn btn-ghost btn-grow" id="copyUrlHostBtn" type="button" data-i18n="copyUrl">复制链接</button>
           <button class="btn btn-ghost btn-grow" id="dlQrHostBtn" type="button" data-i18n="downloadQr">下载图片</button>
         </div>
-        <p class="warn-note" data-i18n="qrHostWarn">此链接包含主持人密钥，仅限本人使用，切勿展示给观众。</p>
+        <p class="warn-note" data-i18n="qrHostWarn">含主持人密钥，仅限本人使用，切勿展示给观众。</p>
       </div>
     </section>
 
   </main>
 </div>
 
-<!-- Add / Edit Song Modal -->
+<!-- Add / Edit Song Bottom Sheet -->
 <div class="mask" id="songMask" role="dialog" aria-modal="true" aria-labelledby="songModalTitle">
   <div class="sheet">
+    <div class="sheet-grabber" aria-hidden="true"></div>
     <h3 class="sheet-title" id="songModalTitle" data-i18n="addSongTitle">新增曲目</h3>
     <div class="field">
       <label for="edTitle" data-i18n="fieldTitle">歌名</label>
@@ -233,25 +281,29 @@
       </div>
     </div>
     <div class="field">
-      <label for="edKeyNote" data-i18n="fieldKeyNote">调式与变调夹备注</label>
+      <label for="edKeyNote" data-i18n="fieldKeyNote">调式与变调夹</label>
       <input class="input" type="text" id="edKeyNote" maxlength="60" placeholder="仅主持人可见，如 G调 · Capo 2" data-i18n-placeholder="fieldKeyNotePh">
     </div>
     <div class="check-row">
-      <span class="item-sub" data-i18n="fieldEnabledLabel">向观众开放点歌</span>
+      <span class="item-sub" data-i18n="fieldEnabledLabel">观众可点</span>
       <button class="toggle on" id="edEnabledToggle" type="button" role="switch" aria-checked="true" data-i18n-aria="fieldEnabledLabel"></button>
     </div>
     <div class="btn-row">
       <button class="btn btn-ghost btn-grow" id="songCancelBtn" type="button" data-i18n="cancel">取消</button>
       <button class="btn btn-primary btn-grow" id="songSaveBtn" type="button" data-i18n="addSongBtn">加入歌单</button>
     </div>
+    <div class="sheet-danger-zone" id="songDangerZone" hidden>
+      <button class="btn btn-danger full-width" id="songDeleteBtn" type="button" data-i18n="btnDeleteSong">删除曲目</button>
+    </div>
   </div>
 </div>
 
-<!-- Batch Import Modal -->
+<!-- Batch Import Bottom Sheet -->
 <div class="mask" id="importMask" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
   <div class="sheet">
-    <h3 class="sheet-title" id="importModalTitle" data-i18n="importTitle">批量导入曲目</h3>
-    <p class="gate-hint" data-i18n="importHint">每行一首，格式：歌名 - 原唱 | 分类 | 调式备注（后两项可省略）</p>
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <h3 class="sheet-title" id="importModalTitle" data-i18n="importTitle">批量导入</h3>
+    <p class="gate-hint" data-i18n="importHint">每行一首：歌名 - 原唱 | 分类 | 调式备注</p>
     <div class="field">
       <textarea class="textarea import-textarea" id="importText" placeholder="老男孩 - 筷子兄弟 | 民谣 | C调 · Capo 0" data-i18n-placeholder="importPlaceholder"></textarea>
     </div>
