@@ -18,7 +18,23 @@
     ],
     "colors": "warning",
     "motion": "warning",
-    "allow": [],
+    "allow": [
+      {
+        "category": "raw-color",
+        "path": "public/vendor/pdfjs",
+        "reason": "Third-party vendored PDF.js (Apache-2.0) canvas renderer for host-only sheet preview."
+      },
+      {
+        "category": "raw-motion",
+        "path": "public/vendor/pdfjs",
+        "reason": "Third-party vendored PDF.js (Apache-2.0) internals."
+      },
+      {
+        "category": "namespace",
+        "path": "public/vendor/pdfjs",
+        "reason": "Third-party vendored PDF.js (Apache-2.0) internals."
+      }
+    ],
     "tokenNamespaces": [
       "--color-",
       "--font-",

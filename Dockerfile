@@ -2,7 +2,13 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
+
+FROM node:22-alpine AS assets
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY scripts/stage_pdfjs.mjs ./scripts/stage_pdfjs.mjs
+RUN npm ci && node scripts/stage_pdfjs.mjs
 
 FROM node:22-alpine AS runner
 WORKDIR /app
@@ -15,6 +21,7 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json server.js ./
 COPY public ./public
+COPY --from=assets /app/public/vendor/pdfjs ./public/vendor/pdfjs
 COPY data/songs.json data/songs.sample.json ./data/
 
 RUN mkdir -p /data && chown -R node:node /app /data

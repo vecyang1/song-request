@@ -1,9 +1,38 @@
 [
   {
+    "title": "茉莉花",
+    "artist": "传统民歌",
+    "tag": "民谣",
+    "keyNote": "C调 · Capo 0",
+    "bpm": "78",
+    "chordProgression": "C - Am - F - G - C",
+    "lyrics": "{comment: 主歌}\n[C]好一朵美丽的[Am]茉莉花\n[F]好一朵美丽的[G]茉莉花\n[C]芬芳美丽[Am]满枝桠\n[Dm]又香又白[G]人人[C]夸\n\n{comment: 副歌}\n[F]让我来将你[C]摘下\n[Dm]送给[G]别人[Am]家\n[F]茉莉花呀[G]茉莉[C]花",
+    "externalTabUrl": "",
+    "sheets": [],
+    "enabled": true
+  },
+  {
+    "title": "Twinkle Twinkle Little Star",
+    "artist": "Traditional",
+    "tag": "英文",
+    "keyNote": "G调 · Capo 0",
+    "bpm": "96",
+    "chordProgression": "G - C - G - D - G",
+    "lyrics": "{comment: Verse}\n[G]Twinkle, twinkle, [C]little [G]star\n[C]How I [G]wonder [D]what you [G]are\n[G]Up a[C]bove the [G]world so [D]high\n[G]Like a [C]diamond [G]in the [D]sky\n[G]Twinkle, twinkle, [C]little [G]star\n[C]How I [G]wonder [D]what you [G]are",
+    "externalTabUrl": "",
+    "sheets": [],
+    "enabled": true
+  },
+  {
     "title": "平凡之路",
     "artist": "朴树",
     "tag": "民谣",
     "keyNote": "C调 · Capo 0",
+    "bpm": "108",
+    "chordProgression": "Am - F - C - G",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "sheets": [],
     "enabled": true
   },
   {
@@ -11,6 +40,11 @@
     "artist": "赵雷",
     "tag": "民谣",
     "keyNote": "C调 · Capo 0",
+    "bpm": "72",
+    "chordProgression": "C - Em - F - G",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "sheets": [],
     "enabled": true
   },
   {
@@ -18,6 +52,11 @@
     "artist": "陈鸿宇",
     "tag": "民谣",
     "keyNote": "C调 · Capo 0",
+    "bpm": "76",
+    "chordProgression": "C - G/B - Am - F - G",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "sheets": [],
     "enabled": true
   },
   {
@@ -25,6 +64,11 @@
     "artist": "周杰伦",
     "tag": "流行",
     "keyNote": "G调 · Capo 0",
+    "bpm": "137",
+    "chordProgression": "Em - C - G - D",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "sheets": [],
     "enabled": true
   },
   {
@@ -32,13 +76,11 @@
     "artist": "周杰伦",
     "tag": "流行",
     "keyNote": "G调 · Capo 2",
-    "enabled": true
-  },
-  {
-    "title": "后来",
-    "artist": "刘若英",
-    "tag": "流行",
-    "keyNote": "C调 · Capo 3",
+    "bpm": "92",
+    "chordProgression": "G - Em - C - D",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "sheets": [],
     "enabled": true
   },
   {
@@ -46,6 +88,11 @@
     "artist": "逃跑计划",
     "tag": "摇滚",
     "keyNote": "G调 · Capo 0",
+    "bpm": "124",
+    "chordProgression": "G - Em - C - D",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "sheets": [],
     "enabled": true
   },
   {
@@ -53,6 +100,11 @@
     "artist": "Beyond",
     "tag": "摇滚",
     "keyNote": "F调 · Capo 0",
+    "bpm": "74",
+    "chordProgression": "F - C - Dm - Bb - C",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "sheets": [],
     "enabled": true
   },
   {
@@ -60,13 +112,11 @@
     "artist": "Ed Sheeran",
     "tag": "英文",
     "keyNote": "G调 · Capo 1",
-    "enabled": true
-  },
-  {
-    "title": "Let Her Go",
-    "artist": "Passenger",
-    "tag": "英文",
-    "keyNote": "G调 · Capo 7",
+    "bpm": "95",
+    "chordProgression": "G - Em - C - D",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "sheets": [],
     "enabled": true
   }
 ]

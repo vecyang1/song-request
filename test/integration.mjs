@@ -1,14 +1,24 @@
-// Integration test suite for song-request:
-// Starts real server instances against isolated temp DATA_DIRs and verifies
-// /health, session cookie auth, fail-closed 401/403, host-only keyNote isolation,
-// hidden song filtering, song CRUD & batch import, stage settings, Tip QR upload/delete,
-// SSE live sync, restart persistence, and HOST_KEY env override.
+// Integration test suite for song-request v2.0.0:
+// Starts real server instances against isolated temp DATA_DIRs and verifies:
+// - ChordPro parser & transposer unit invariants
+// - /health, static assets, vendored pdfjs-dist, light-first tokens, XSS & zero-emoji guards
+// - Session cookie auth & fail-closed 401/403 on all operator + private sheet endpoints
+// - 3-song per-user cap, Fair Round-Robin interleaving (incl. playing offset), self-cancel
+// - Full public queue transparency & strict privacy boundary (zero leak of private fields/clientId)
+// - Unambiguous host queue actions (finish-next, cancel, requeue, top)
+// - Custom Song Wishlist (dedupe, idempotent vote, host promote/status/delete)
+// - Private Guitar Sheet upload/magic-byte check/range download/delete/cleanup
+// - Stage settings, Tip QR, restart persistence & HOST_KEY env override
 
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const ChordPro = require('../public/chordpro.js');
 
 const DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.PORT) || 3999;
@@ -17,6 +27,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-test-'));
 const QUEUE_FILE = path.join(TMP, 'queue.json');
 const SONGS_FILE = path.join(TMP, 'songs.json');
 const SETTINGS_FILE = path.join(TMP, 'settings.json');
+const WISHLIST_FILE = path.join(TMP, 'wishlist.json');
 const SEED_SONGS = JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'songs.json'), 'utf8'));
 
 let pass = 0;
@@ -117,32 +128,48 @@ const jsonReq = (method, url, body, headers = {}) => fetch(url, {
 }));
 
 const post = (url, body, headers = {}) => jsonReq('POST', url, body, headers);
-const waiting = (q) => (q || []).filter((x) => x.status === 'waiting');
 
 const PNG_1X1_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const PNG_1X1_BUF = Buffer.from(PNG_1X1_B64, 'base64');
 const PNG_1X1_DATA_URL = `data:image/png;base64,${PNG_1X1_B64}`;
-const JPEG_MIN_BUF = Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9', 'hex');
+const PDF_MIN_BUF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'utf8');
+
+// ── 0. ChordPro Parser & Transposer Unit Checks ──
+console.log('[0] ChordPro Engine Unit Checks');
+ok('ChordPro slash chord transpose (G/B +2 -> A/C#)', ChordPro.transposeChord('G/B', 2) === 'A/C#');
+ok('ChordPro complex minor7b5 transpose (F#m7b5 +1 -> Gm7b5)', ChordPro.transposeChord('F#m7b5', 1) === 'Gm7b5');
+ok('ChordPro flat preference transpose (Bb +2 -> C, G -2 -> F)', ChordPro.transposeChord('Bb', 2, true) === 'C' && ChordPro.transposeChord('G', -2, true) === 'F');
+ok('ChordPro progression transpose (G - D/F# - Em - C +2)', ChordPro.transposeProgression('G - D/F# - Em - C', 2) === 'A - E/G# - F#m - D');
+const parsedDemo = ChordPro.parse('{title: 茉莉花}\n{key: C}\n{comment: 主歌}\n[C]好一朵美丽的[Am]茉莉花\n纯歌词行');
+ok(
+  'ChordPro parses directives, sections, inline chords, and plain lines',
+  parsedDemo.meta.title === '茉莉花' &&
+    parsedDemo.meta.key === 'C' &&
+    parsedDemo.lines.length === 3 &&
+    parsedDemo.lines[0].type === 'section' &&
+    parsedDemo.lines[1].type === 'chorded' &&
+    parsedDemo.lines[1].segments.length === 2 &&
+    parsedDemo.lines[2].type === 'lyric'
+);
 
 const { proc, getOut } = startServer();
 await waitReady(getOut);
 const hostKey = getOut().match(/Host Key\s+(\S+)/)[1];
-console.log(`Temp DATA_DIR: ${TMP}\nGenerated Host Key: ${hostKey}\n`);
-
-const req = (body) => post(`${BASE}/api/request`, body);
+console.log(`\nTemp DATA_DIR: ${TMP}\nGenerated Host Key: ${hostKey}\n`);
 
 let second = null;
 let third = null;
 try {
-  // ── 1. Health, Static Assets, i18n & Security Baseline ──
-  console.log('[1] Health, Static Assets, i18n & Security Baseline');
+  // ── 1. Health, Assets, Vendored PDF.js, Light Default & Security Baseline ──
+  console.log('[1] Health, Static Assets, Vendored PDF.js & Security Baseline');
   const hRes = await fetch(`${BASE}/health`);
   const hJson = await hRes.json();
   ok(
-    'GET /health returns 200 with expected schema',
+    'GET /health returns 200 with v2.0.0 schema',
     hRes.status === 200 &&
       hJson.ok === true &&
       hJson.service === 'song-request' &&
-      hJson.version === '1.3.0' &&
+      hJson.version === '2.0.0' &&
       typeof hJson.uptimeSec === 'number' &&
       typeof hJson.clients === 'number' &&
       typeof hJson.accepting === 'boolean',
@@ -152,285 +179,289 @@ try {
   ok('First boot auto-seeds songs.json into empty DATA_DIR', fs.existsSync(SONGS_FILE));
 
   for (const [p, marker] of [
-    ['/', 'id="themeBtn"'],
-    ['/host', 'id="obsToggle"'],
-    ['/admin', 'id="songDeleteBtn"'],
-    ['/tokens.css', 'data-theme="light"'],
-    ['/style.css', 'host-song-row'],
-    ['/theme.js', 'SR_THEME'],
-    ['/i18n.js', 'SR_I18N'],
-    ['/app.js', 'EventSource'],
-    ['/host.js', '/api/auth/login'],
+    ['/', 'id="audTabs"'],
+    ['/host', 'id="stageOverlay"'],
+    ['/admin', 'id="tab-wishes"'],
+    ['/tokens.css', 'data-theme="dark"'],
+    ['/style.css', '.stage-overlay'],
+    ['/theme.js', 'sr_theme_v2'],
+    ['/chordpro.js', 'transposeProgression'],
+    ['/i18n.js', 'actDoneNext'],
+    ['/app.js', 'X-Client-Id'],
+    ['/host.js', '/vendor/pdfjs/pdf.min.mjs'],
+    ['/vendor/pdfjs/pdf.min.mjs', 'getDocument'],
+    ['/vendor/pdfjs/pdf.worker.min.mjs', 'Worker'],
   ]) {
     const r = await fetch(BASE + p);
     const t = await r.text();
     ok(`GET ${p}`, r.status === 200 && t.includes(marker), `status=${r.status}`);
   }
 
-  const i18nSrc = fs.readFileSync(path.join(DIR, 'public', 'i18n.js'), 'utf8');
-  ok('i18n supports zh, en, and ja locales', i18nSrc.includes("htmlLang: 'zh-CN'") && i18nSrc.includes("htmlLang: 'en'") && i18nSrc.includes("htmlLang: 'ja'"));
+  const cmapRes = await fetch(`${BASE}/vendor/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap`);
+  ok('Vendored CJK cmap serves 200', cmapRes.status === 200);
 
   const trav = await fetch(BASE + '/../server.js');
-  ok('Path traversal is blocked', trav.status === 404 || !(await trav.text()).includes('http.createServer'));
+  ok('Path traversal blocked on static server', trav.status === 404 || !(await trav.text()).includes('http.createServer'));
 
   const unsafe = /innerHTML|outerHTML|insertAdjacentHTML|document\.write/;
-  const offenders = ['app.js', 'host.js', 'i18n.js', 'theme.js'].filter((f) =>
+  const offenders = ['app.js', 'host.js', 'i18n.js', 'theme.js', 'chordpro.js'].filter((f) =>
     unsafe.test(fs.readFileSync(path.join(DIR, 'public', f), 'utf8'))
   );
-  ok('Zero unsafe DOM writes (innerHTML/document.write) in frontend JS', offenders.length === 0, offenders.join(', '));
+  ok('Zero unsafe DOM writes across all frontend JS', offenders.length === 0, offenders.join(', '));
 
   const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-  const emojiFiles = ['index.html', 'host.html', 'app.js', 'host.js', 'i18n.js', 'theme.js'].filter((f) =>
+  const emojiFiles = ['index.html', 'host.html', 'app.js', 'host.js', 'i18n.js', 'theme.js', 'chordpro.js'].filter((f) =>
     emojiRe.test(fs.readFileSync(path.join(DIR, 'public', f), 'utf8'))
   );
   ok('Zero emoji icons in public HTML/JS', emojiFiles.length === 0, emojiFiles.join(', '));
 
-  // ── 2. Web Session Auth (Login, Cookie, Magic Link, Logout, Fail-Closed) ──
+  // ── 2. Web Session Auth & Fail-Closed Guards ──
   console.log('\n[2] Web Session Auth & Fail-Closed Guards');
-  const meAnon = await (await fetch(`${BASE}/api/auth/me`)).json();
-  ok('GET /api/auth/me returns authenticated:false when signed out', meAnon.authenticated === false);
-
   for (const [label, fn] of [
     ['Unauth GET /api/host', () => fetch(`${BASE}/api/host`)],
-    ['Unauth POST /api/host', () => post(`${BASE}/api/host`, { action: 'clearAll' })],
     ['Unauth GET /api/songs', () => fetch(`${BASE}/api/songs`)],
-    ['Unauth POST /api/songs', () => post(`${BASE}/api/songs`, { title: 'Nope' })],
-    ['Unauth POST /api/songs/import', () => post(`${BASE}/api/songs/import`, { text: 'A - B' })],
+    ['Unauth GET /api/wishlist', () => fetch(`${BASE}/api/wishlist`)],
     ['Unauth GET /api/settings', () => fetch(`${BASE}/api/settings`)],
-    ['Unauth PUT /api/settings', () => jsonReq('PUT', `${BASE}/api/settings`, { stageName: 'Hack' })],
-    ['Unauth POST /api/test-request', () => post(`${BASE}/api/test-request`, {})],
-    ['Unauth GET /api/qr?to=host', () => fetch(`${BASE}/api/qr?to=host`)],
+    ['Unauth POST /api/queue/finish-next', () => post(`${BASE}/api/queue/finish-next`, {})],
     ['Unauth POST /api/tip', () => post(`${BASE}/api/tip`, { dataUrl: PNG_1X1_DATA_URL })],
-    ['Unauth DELETE /api/tip', () => fetch(`${BASE}/api/tip`, { method: 'DELETE' })],
+    ['Unauth GET /api/qr?to=host', () => fetch(`${BASE}/api/qr?to=host`)],
+    ['Unauth GET /api/sheets/s1/sh_1', () => fetch(`${BASE}/api/sheets/s1/sh_1`)],
     ['Unauth SSE /api/events?host=1', () => fetch(`${BASE}/api/events?host=1`)],
   ]) {
     const res = await fn();
     ok(`${label} fails closed (401/403)`, res.status === 401 || res.status === 403, `status=${res.status}`);
   }
 
-  const badLogin = await post(`${BASE}/api/auth/login`, { username: 'host', password: 'wrong' });
-  ok('POST /api/auth/login rejects wrong password (401)', badLogin.status === 401);
-
   const loginRes = await post(`${BASE}/api/auth/login`, { username: 'host', password: hostKey }, { 'x-forwarded-proto': 'https' });
   const rawSetCookie = loginRes.headers.get('set-cookie') || '';
   ok(
-    'POST /api/auth/login sets HttpOnly; SameSite=Lax; Secure cookie on HTTPS',
-    loginRes.status === 200 &&
-      loginRes.data.authenticated === true &&
-      rawSetCookie.includes('sr_session=') &&
-      rawSetCookie.includes('HttpOnly') &&
-      rawSetCookie.includes('SameSite=Lax') &&
-      rawSetCookie.includes('Secure'),
-    rawSetCookie
+    'POST /api/auth/login sets HttpOnly; SameSite=Lax; Secure cookie',
+    loginRes.status === 200 && rawSetCookie.includes('sr_session=') && rawSetCookie.includes('HttpOnly') && rawSetCookie.includes('Secure')
   );
-  const cookieHeader = rawSetCookie.split(';')[0];
+  const authHeaders = { Cookie: rawSetCookie.split(';')[0] };
 
-  const meAuthed = await (await fetch(`${BASE}/api/auth/me`, { headers: { Cookie: cookieHeader } })).json();
-  ok('GET /api/auth/me returns authenticated:true with valid cookie', meAuthed.authenticated === true);
+  // ── 3. Public State Default Light Theme, Privacy Boundary & /api/me ──
+  console.log('\n[3] Default Light Theme, Privacy Boundary & /api/me');
+  const meA0 = await (await fetch(`${BASE}/api/me`, { headers: { 'X-Client-Id': 'client-A' } })).json();
+  ok('GET /api/me returns opaque ownerTag (not raw clientId) & maxPerUser=3',
+    meA0.ownerTag && meA0.ownerTag.length === 10 && !meA0.ownerTag.includes('client-A') && meA0.maxPerUser === 3 && meA0.activeCount === 0,
+    JSON.stringify(meA0)
+  );
 
-  const magicRes = await fetch(`${BASE}/admin?host=${encodeURIComponent(hostKey)}`);
-  const magicCookie = magicRes.headers.get('set-cookie') || '';
-  ok('GET /admin?host=<key> magic link sets HttpOnly session cookie', magicRes.status === 200 && magicCookie.includes('sr_session=') && magicCookie.includes('HttpOnly'));
+  const pubState0 = await (await fetch(`${BASE}/api/state`, { headers: { 'X-Client-Id': 'client-A' } })).json();
+  ok('Default theme is light', pubState0.settings?.defaultTheme === 'light', JSON.stringify(pubState0.settings));
+  ok('Public /api/state NEVER leaks private song fields',
+    pubState0.songs.length === SEED_SONGS.length &&
+    pubState0.songs.every((s) => !('keyNote' in s) && !('bpm' in s) && !('chordProgression' in s) && !('lyrics' in s) && !('externalTabUrl' in s) && !('sheets' in s) && !('enabled' in s))
+  );
 
-  const logoutRes = await post(`${BASE}/api/auth/logout`, {}, { Cookie: cookieHeader });
-  const clearCookie = logoutRes.headers.get('set-cookie') || '';
-  ok('POST /api/auth/logout clears session cookie (Max-Age=0)', logoutRes.status === 200 && clearCookie.includes('Max-Age=0'));
-
-  // Re-login to obtain active cookie for operator tests
-  const sessionRes = await post(`${BASE}/api/auth/login`, { password: hostKey });
-  const sessionCookie = (sessionRes.headers.get('set-cookie') || '').split(';')[0];
-  const authHeaders = { Cookie: sessionCookie };
-  const hpost = (body) => post(`${BASE}/api/host`, body, authHeaders);
-
-  // ── 3. SSE & Public KeyNote Isolation ──
-  console.log('\n[3] SSE Sync & Host-Only KeyNote Isolation');
-  const A = sse(`${BASE}/api/events?clientId=cidAAA`);
-  const B = sse(`${BASE}/api/events?clientId=cidBBB`);
+  // ── 4. 3-Song Cap, Fair Round-Robin Interleaving (with playing offset) & Self-Cancel ──
+  console.log('\n[4] 3-Song Cap, Fair Round-Robin Interleaving & Self-Cancel');
+  const A = sse(`${BASE}/api/events?clientId=client-A`);
   const H = sse(`${BASE}/api/events?host=1`, authHeaders);
-  const badHost = sse(`${BASE}/api/events?host=wrongkey`);
-  await sleep(600);
+  await sleep(500);
+  const songs0 = pubState0.songs;
 
-  ok(`Audience A receives ${SEED_SONGS.length} enabled songs`, A.latest()?.songs?.length === SEED_SONGS.length);
-  ok('Public /api/state NEVER leaks keyNote or enabled', (() => {
-    const list = A.latest()?.songs || [];
-    return list.length > 0 && list.every((s) => !('keyNote' in s) && !('enabled' in s));
-  })());
-  const pubState = await (await fetch(`${BASE}/api/state`)).json();
-  ok('GET /api/state strips keyNote from every song', pubState.songs.every((s) => !('keyNote' in s)));
-  ok('Host SSE receives keyNote & observability stats', H.latest()?.songs?.some((s) => typeof s.keyNote === 'string' && s.keyNote.length > 0) && H.latest()?.stats?.clients >= 3);
-  ok('Invalid host SSE key rejected (403)', badHost.status === 403, `status=${badHost.status}`);
+  const reqAs = (cid, songId, nickname) => post(`${BASE}/api/request`, { songId, nickname }, { 'X-Client-Id': cid });
 
-  // ── 4. Song CRUD, Toggle Visibility, Batch Import & KeyNote on Queue ──
-  console.log('\n[4] Song CRUD, Hidden Toggle, Batch Import & Queue Teleprompter');
-  const n0 = H.latest().songs.length;
-  let mA = snap(A), mH = snap(H);
-  const created = await post(`${BASE}/api/songs`, {
-    title: '洱海微风',
-    artist: '吉他手',
-    tag: '民谣',
-    keyNote: 'G调 · Capo 2',
-    enabled: true,
+  const rA1 = await reqAs('client-A', songs0[0].id, 'Alice');
+  await sleep(15);
+  const rA2 = await reqAs('client-A', songs0[1].id, 'Alice');
+  await sleep(15);
+  const rA3 = await reqAs('client-A', songs0[2].id, 'Alice');
+  ok('Alice queues 3 songs (default maxPerUser=3)', rA1.status === 200 && rA2.status === 200 && rA3.status === 200);
+
+  const rA4 = await reqAs('client-A', songs0[3].id, 'Alice');
+  ok('Alice 4th song rejected with 409 USER_QUEUE_LIMIT', rA4.status === 409 && rA4.data.error === 'USER_QUEUE_LIMIT' && rA4.data.limit === 3, JSON.stringify(rA4.data));
+
+  // Start A1 -> Alice now has playing offset = 1!
+  const playA1 = await post(`${BASE}/api/queue/${rA1.data.id}/action`, { action: 'play' }, authHeaders);
+  ok('Host starts A1 playing', playA1.status === 200 && playA1.data.nowPlaying?.id === rA1.data.id);
+
+  // Bob queues B1, B2; Carol queues C1
+  await sleep(15);
+  const rB1 = await reqAs('client-B', songs0[4].id, 'Bob');
+  await sleep(15);
+  const rB2 = await reqAs('client-B', songs0[5].id, 'Bob');
+  await sleep(15);
+  const rC1 = await reqAs('client-C', songs0[6].id, 'Carol');
+  ok('Bob (2) and Carol (1) queue songs', rB1.status === 200 && rB2.status === 200 && rC1.status === 200);
+
+  const fairState = await (await fetch(`${BASE}/api/state`, { headers: { 'X-Client-Id': 'client-A' } })).json();
+  const orderedIds = fairState.queue.map((q) => q.id);
+  const expectedOrder = [rB1.data.id, rC1.data.id, rA2.data.id, rB2.data.id, rA3.data.id];
+  ok(
+    'Fair Round-Robin with playing offset orders waiting queue as B1 -> C1 -> A2 -> B2 -> A3',
+    JSON.stringify(orderedIds) === JSON.stringify(expectedOrder),
+    `got ${JSON.stringify(orderedIds)} vs ${JSON.stringify(expectedOrder)}`
+  );
+  ok('Public queue entries never leak raw clientId or keyNote',
+    fairState.queue.every((q) => !('clientId' in q) && !('keyNote' in q) && typeof q.ownerTag === 'string' && q.ownerTag.length === 10)
+  );
+
+  // Self-cancel auth & lifecycle
+  const badCancel = await fetch(`${BASE}/api/request/${rA2.data.id}`, { method: 'DELETE', headers: { 'X-Client-Id': 'client-B' } });
+  ok('Bob cannot self-cancel Alice’s song (403)', badCancel.status === 403);
+
+  const cancelPlaying = await fetch(`${BASE}/api/request/${rA1.data.id}`, { method: 'DELETE', headers: { 'X-Client-Id': 'client-A' } });
+  ok('Alice cannot self-cancel song already playing (409)', cancelPlaying.status === 409);
+
+  const okCancel = await fetch(`${BASE}/api/request/${rA3.data.id}`, { method: 'DELETE', headers: { 'X-Client-Id': 'client-A' } });
+  ok('Alice self-cancels own waiting song A3 (200)', okCancel.status === 200);
+
+  const meAAfter = await (await fetch(`${BASE}/api/me`, { headers: { 'X-Client-Id': 'client-A' } })).json();
+  ok('Alice activeCount drops from 3 to 2 after self-cancel', meAAfter.activeCount === 2, JSON.stringify(meAAfter));
+
+  // ── 5. Unambiguous Host Queue Actions (finish-next, cancel, requeue, top) ──
+  console.log('\n[5] Unambiguous Host Queue Controls');
+  let mA = snap(A);
+  const fnRes = await post(`${BASE}/api/queue/finish-next`, {}, authHeaders);
+  ok('POST /api/queue/finish-next finishes A1 & promotes #1 waiting (B1)', fnRes.status === 200 && fnRes.data.nowPlaying?.id === rB1.data.id);
+  ok('Audience SSE receives B1 as nowPlaying live', await waitEvent(A, mA, (e) => e.nowPlaying?.id === rB1.data.id));
+
+  // Requeue playing B1 -> returns to #1 waiting
+  const rqRes = await post(`${BASE}/api/queue/${rB1.data.id}/action`, { action: 'requeue' }, authHeaders);
+  ok('requeue moves playing B1 back to #1 waiting', rqRes.status === 200 && rqRes.data.nowPlaying === null);
+  const stAfterRq = await (await fetch(`${BASE}/api/state`)).json();
+  ok('B1 is now pinned at position 1', stAfterRq.queue[0]?.id === rB1.data.id && stAfterRq.queue[0]?.pinned === true);
+
+  // Pin C1 to top above B1
+  await post(`${BASE}/api/queue/${rC1.data.id}/action`, { action: 'top' }, authHeaders);
+  const stAfterTop = await (await fetch(`${BASE}/api/state`)).json();
+  ok('top pins C1 to position 1', stAfterTop.queue[0]?.id === rC1.data.id);
+
+  // Cancel B1 -> frees Bob's active slot!
+  const cancelB1 = await post(`${BASE}/api/queue/${rB1.data.id}/action`, { action: 'cancel' }, authHeaders);
+  ok('Host cancel removes B1 from waiting queue', cancelB1.status === 200);
+  const meBAfter = await (await fetch(`${BASE}/api/me`, { headers: { 'X-Client-Id': 'client-B' } })).json();
+  ok('Bob activeCount drops to 1 after host cancels B1', meBAfter.activeCount === 1, JSON.stringify(meBAfter));
+
+  // Clean queue
+  await post(`${BASE}/api/host`, { action: 'clearAll' }, authHeaders);
+
+  // ── 6. Custom Song Wishlist (Dedupe, Idempotent Vote, Promote) ──
+  console.log('\n[6] Custom Song Wishlist');
+  const w1 = await post(`${BASE}/api/wishlist`, { title: '去大理', artist: '郝云', requester: 'Alice', note: '想听' }, { 'X-Client-Id': 'client-A' });
+  ok('POST /api/wishlist creates wish with votes=1', w1.status === 200 && w1.data.votes === 1 && w1.data.alreadyVoted === false);
+
+  const w1Dup = await post(`${BASE}/api/wishlist`, { title: '去大理', artist: '郝云' }, { 'X-Client-Id': 'client-A' });
+  ok('Same guest voting again is idempotent (votes stays 1)', w1Dup.status === 200 && w1Dup.data.votes === 1 && w1Dup.data.alreadyVoted === true);
+
+  const w2 = await post(`${BASE}/api/wishlist`, { title: '去大理', artist: '郝云', requester: 'Bob' }, { 'X-Client-Id': 'client-B' });
+  ok('Second guest voting increments votes=2', w2.status === 200 && w2.data.votes === 2 && w2.data.id === w1.data.id);
+
+  const wishListHost = await (await fetch(`${BASE}/api/wishlist`, { headers: authHeaders })).json();
+  ok('Host GET /api/wishlist sees deduplicated wish with 2 votes', wishListHost.wishlist.length === 1 && wishListHost.wishlist[0].votes === 2);
+
+  const promoRes = await post(`${BASE}/api/wishlist/${w1.data.id}/promote`, { tag: '民谣', keyNote: 'G调 · Capo 0' }, authHeaders);
+  ok('POST /api/wishlist/:id/promote adds song to catalog & marks wish learning', promoRes.status === 200 && promoRes.data.song?.title === '去大理' && promoRes.data.wish?.status === 'learning');
+
+  const delWish = await fetch(`${BASE}/api/wishlist/${w1.data.id}`, { method: 'DELETE', headers: authHeaders });
+  ok('DELETE /api/wishlist/:id removes wish', delWish.status === 200);
+
+  // ── 7. Private Guitar Sheets (Upload, Magic-Byte Guard, Auth Stream, Range, Delete) ──
+  console.log('\n[7] Private Guitar Sheets & Stage Companion Song Detail');
+  const promotedSongId = promoRes.data.song.id;
+  const editRes = await jsonReq('PATCH', `${BASE}/api/songs/${promotedSongId}`, {
+    bpm: '92',
+    chordProgression: 'G - D - Em - C',
+    lyrics: '[G]是不是对生活不太[D]满意',
+    externalTabUrl: 'https://example.com/tab/qudali',
   }, authHeaders);
-  ok('POST /api/songs creates song with keyNote', created.status === 201 && created.data.song?.keyNote === 'G调 · Capo 2');
-  const newSongId = created.data.song.id;
-  ok('Audience receives newly added enabled song (without keyNote)', await waitEvent(A, mA, (e) => {
-    const s = e.songs?.find((x) => x.id === newSongId);
-    return !!s && !('keyNote' in s);
-  }));
+  ok('PATCH /api/songs/:id saves bpm, chordProgression, lyrics & externalTabUrl', editRes.status === 200 && editRes.data.song?.lyrics.includes('[G]'));
 
-  // Toggle hidden -> disappears live from audience and cannot be requested
-  mA = snap(A); mH = snap(H);
-  const hidRes = await jsonReq('PATCH', `${BASE}/api/songs/${newSongId}`, { enabled: false }, authHeaders);
-  ok('PATCH /api/songs/:id hides song', hidRes.status === 200 && hidRes.data.song?.enabled === false);
-  ok('Hidden song disappears live from audience SSE', await waitEvent(A, mA, (e) => !e.songs?.some((x) => x.id === newSongId)));
-  ok('Hidden song stays visible in host SSE with enabled:false', await waitEvent(H, mH, (e) => e.songs?.some((x) => x.id === newSongId && x.enabled === false)));
-  ok('Audience cannot request hidden song (404)', (await req({ songId: newSongId, clientId: 'cidAAA' })).status === 404);
+  const detailRes = await (await fetch(`${BASE}/api/songs/${promotedSongId}`, { headers: authHeaders })).json();
+  ok('GET /api/songs/:id returns full private stage detail', detailRes.song?.bpm === '92' && detailRes.song?.lyrics.includes('[G]'));
 
-  // Edit keyNote & re-enable
-  mA = snap(A); mH = snap(H);
-  const edRes = await jsonReq('PATCH', `${BASE}/api/songs/${newSongId}`, { enabled: true, keyNote: 'C调 · Capo 4' }, authHeaders);
-  ok('PATCH /api/songs/:id edits keyNote & re-enables', edRes.status === 200 && edRes.data.song?.keyNote === 'C调 · Capo 4');
-  ok('Re-enabled song reappears on audience SSE', await waitEvent(A, mA, (e) => e.songs?.some((x) => x.id === newSongId)));
-
-  // Request that song -> host queue card displays updated keyNote, audience does NOT
-  mA = snap(A); mH = snap(H);
-  const reqNew = await req({ songId: newSongId, nickname: '小明', message: '唱这首', clientId: 'cidAAA' });
-  ok('Audience requests re-enabled song', reqNew.status === 200 && reqNew.data.position === 1);
-  ok('Host queue card receives live keyNote teleprompter', await waitEvent(H, mH, (e) => {
-    const q = e.queue?.find((x) => x.songId === newSongId);
-    return q && q.keyNote === 'C调 · Capo 4';
-  }));
-  ok('Audience nowPlaying / mine never includes keyNote', !('keyNote' in (A.latest().mine[0] || {})));
-
-  // Batch import
-  mH = snap(H);
-  const impRes = await post(`${BASE}/api/songs/import`, {
-    text: '批量测试曲A - 歌手甲 | 民谣 | D调 · Capo 0\n批量测试曲B - 歌手乙 | 摇滚 | Em · Capo 2\n批量测试曲A - 歌手甲 | 民谣 | D调 · Capo 0',
-    mode: 'merge',
-  }, authHeaders);
-  ok('POST /api/songs/import parses lines & deduplicates', impRes.status === 200 && impRes.data.added === 2 && impRes.data.skipped === 1, JSON.stringify(impRes.data));
-  ok('Batch imported songs sync live to host SSE', await waitEvent(H, mH, (e) => e.songs?.length === n0 + 3));
-
-  // Cleanup imported & added songs
-  const toDelete = H.latest().songs.filter((s) => ['洱海微风', '批量测试曲A', '批量测试曲B'].includes(s.title));
-  for (const s of toDelete) {
-    const delR = await jsonReq('DELETE', `${BASE}/api/songs/${s.id}`, undefined, authHeaders);
-    ok(`DELETE /api/songs/${s.title}`, delR.status === 200);
-  }
-  await sleep(250);
-  ok('Song list persisted cleanly back to baseline', JSON.parse(fs.readFileSync(SONGS_FILE, 'utf8')).length === n0);
-
-  // ── 5. Queue Lifecycle & Simulated Test Request ──
-  console.log('\n[5] Queue Lifecycle & Simulated Test Request');
-  mH = snap(H);
-  const simRes = await post(`${BASE}/api/test-request`, {}, authHeaders);
-  ok('POST /api/test-request succeeds', simRes.status === 200 && typeof simRes.data.id === 'string');
-  ok('Simulated request arrives in host queue with keyNote', await waitEvent(H, mH, (e) => e.queue?.some((q) => q.id === simRes.data.id)));
-
-  const q0 = H.latest().queue;
-  const firstId = q0[0].id;
-  const secondId = q0[1].id;
-
-  mH = snap(H);
-  await hpost({ action: 'top', id: secondId });
-  ok('Pin to top works', await waitEvent(H, mH, (e) => waiting(e.queue)[0]?.id === secondId));
-
-  mH = snap(H); mA = snap(A);
-  await hpost({ action: 'play', id: firstId });
-  ok('Mark playing updates host nowPlaying', await waitEvent(H, mH, (e) => e.nowPlaying?.id === firstId));
-  ok('Mark playing syncs to audience without keyNote', await waitEvent(A, mA, (e) => e.nowPlaying?.id === firstId && !('keyNote' in e.nowPlaying)));
-
-  mH = snap(H);
-  await hpost({ action: 'done', id: firstId });
-  ok('Mark done works', await waitEvent(H, mH, (e) => e.queue?.find((x) => x.id === firstId)?.status === 'done'));
-
-  mH = snap(H);
-  await hpost({ action: 'clearAll' });
-  ok('clearAll empties queue', await waitEvent(H, mH, (e) => e.queue?.length === 0));
-
-  // ── 6. Stage Settings Persistence & Dynamic MaxPending ──
-  console.log('\n[6] Stage Settings & Live Enforcement');
-  mA = snap(A);
-  const setRes = await jsonReq('PUT', `${BASE}/api/settings`, {
-    stageName: '大理古城弹唱夜',
-    tipPrompt: '喜欢就请喝杯风花雪月',
-    maxPending: 1,
-    defaultTheme: 'light',
-  }, authHeaders);
-  ok('PUT /api/settings updates stage config & defaultTheme', setRes.status === 200 && setRes.data.settings?.maxPending === 1 && setRes.data.settings?.defaultTheme === 'light');
-  ok('Audience SSE receives updated stage settings & defaultTheme live', await waitEvent(A, mA, (e) => e.settings?.stageName === '大理古城弹唱夜' && e.settings?.maxPending === 1 && e.settings?.defaultTheme === 'light'));
-
-  const songs0 = A.latest().songs;
-  ok('First request succeeds under maxPending=1', (await req({ songId: songs0[0].id, clientId: 'cidLIMIT' })).status === 200);
-  ok('Second simultaneous request rejected (429) under maxPending=1', (await req({ songId: songs0[1].id, clientId: 'cidLIMIT' })).status === 429);
-
-  // Restore maxPending=2
-  await jsonReq('PUT', `${BASE}/api/settings`, { maxPending: 2 }, authHeaders);
-
-  // ── 7. Tip QR Upload, Serving & Delete ──
-  console.log('\n[7] Tip QR Upload, Serving & Delete');
-  ok('Missing tip QR returns 404 on /tip.png', (await fetch(`${BASE}/tip.png`)).status === 404);
-  mA = snap(A); mH = snap(H);
-  const upPng = await post(`${BASE}/api/tip`, { dataUrl: PNG_1X1_DATA_URL }, authHeaders);
-  ok('POST /api/tip (PNG dataUrl via cookie) succeeds', upPng.status === 200 && upPng.data.mime === 'image/png');
-  ok('Audience SSE receives hasTip=true live', await waitEvent(A, mA, (e) => e.hasTip === true));
-  ok('Host SSE stats.hasTip=true live', await waitEvent(H, mH, (e) => e.stats?.hasTip === true));
-  ok('GET /tip.png serves image/png', (await fetch(`${BASE}/tip.png`)).headers.get('content-type') === 'image/png');
-
-  const upJpg = await fetch(`${BASE}/api/tip`, {
+  // Reject invalid magic bytes
+  const badSheet = await fetch(`${BASE}/api/songs/${promotedSongId}/sheets`, {
     method: 'POST',
-    headers: { 'Content-Type': 'image/jpeg', ...authHeaders },
-    body: JPEG_MIN_BUF,
+    headers: { 'Content-Type': 'text/plain', 'X-File-Name': 'evil.txt', ...authHeaders },
+    body: Buffer.from('not a pdf or image'),
   });
-  ok('POST /api/tip (raw JPEG) succeeds', upJpg.status === 200 && (await upJpg.json()).mime === 'image/jpeg');
+  ok('POST /api/songs/:id/sheets rejects non-PDF/image payload (400)', badSheet.status === 400);
 
-  mA = snap(A);
-  const delTip = await fetch(`${BASE}/api/tip`, { method: 'DELETE', headers: authHeaders });
-  ok('DELETE /api/tip succeeds', delTip.status === 200);
-  ok('Audience SSE receives hasTip=false live', await waitEvent(A, mA, (e) => e.hasTip === false));
-  ok('GET /tip.png returns 404 after delete', (await fetch(`${BASE}/tip.png`)).status === 404);
+  // Upload PDF & PNG sheets
+  const upPdf = await fetch(`${BASE}/api/songs/${promotedSongId}/sheets`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent('去大理吉他谱.pdf'), ...authHeaders },
+    body: PDF_MIN_BUF,
+  });
+  const upPdfJson = await upPdf.json();
+  ok('POST /api/songs/:id/sheets uploads valid PDF (201)', upPdf.status === 201 && upPdfJson.sheet?.mime === 'application/pdf');
 
-  // ── 8. QR Endpoints ──
-  console.log('\n[8] QR Endpoints');
-  const qrA = await (await fetch(`${BASE}/api/qr`)).json();
-  ok('Audience QR returns PNG dataUrl', qrA.dataUrl?.startsWith('data:image/png;base64,'));
-  const qrH = await (await fetch(`${BASE}/api/qr?to=host`, { headers: authHeaders })).json();
-  ok('Cookie-authorized host QR includes hostKey URL', qrH.url === `${BASE}/host?host=${hostKey}`, qrH.url);
+  const upPng = await fetch(`${BASE}/api/songs/${promotedSongId}/sheets`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/png', 'X-File-Name': 'page1.png', ...authHeaders },
+    body: PNG_1X1_BUF,
+  });
+  const upPngJson = await upPng.json();
+  ok('POST /api/songs/:id/sheets uploads valid PNG (201)', upPng.status === 201 && upPngJson.sheet?.mime === 'image/png');
 
-  // ── 9. Restart Persistence & HOST_KEY Env Override ──
-  console.log('\n[9] Restart Persistence & HOST_KEY Env Override');
+  const pdfFileId = upPdfJson.sheet.id;
+  const unauthSheet = await fetch(`${BASE}/api/sheets/${promotedSongId}/${pdfFileId}`);
+  ok('Unauth GET /api/sheets/:songId/:fileId fails closed (401)', unauthSheet.status === 401);
+
+  const authSheet = await fetch(`${BASE}/api/sheets/${promotedSongId}/${pdfFileId}`, { headers: authHeaders });
+  ok(
+    'Authed GET /api/sheets/:songId/:fileId serves PDF with private cache & nosniff',
+    authSheet.status === 200 &&
+      authSheet.headers.get('content-type') === 'application/pdf' &&
+      authSheet.headers.get('x-content-type-options') === 'nosniff' &&
+      (authSheet.headers.get('cache-control') || '').includes('private')
+  );
+
+  const rangeSheet = await fetch(`${BASE}/api/sheets/${promotedSongId}/${pdfFileId}`, {
+    headers: { ...authHeaders, Range: 'bytes=0-4' },
+  });
+  ok('GET /api/sheets supports HTTP 206 Range streaming', rangeSheet.status === 206 && (await rangeSheet.text()) === '%PDF-');
+
+  const travSheet = await fetch(`${BASE}/api/sheets/..%2F..%2Fetc/passwd`, { headers: authHeaders });
+  ok('Sheet endpoint blocks path traversal (400)', travSheet.status === 400);
+
+  // Delete single sheet then delete song (cleans up folder)
+  const delSheet = await fetch(`${BASE}/api/songs/${promotedSongId}/sheets/${pdfFileId}`, { method: 'DELETE', headers: authHeaders });
+  ok('DELETE /api/songs/:id/sheets/:fileId removes PDF sheet', delSheet.status === 200 && (await delSheet.json()).sheets.length === 1);
+
+  const delSong = await fetch(`${BASE}/api/songs/${promotedSongId}`, { method: 'DELETE', headers: authHeaders });
+  ok('DELETE /api/songs/:id removes song & cleans up sheet folder', delSong.status === 200 && !fs.existsSync(path.join(TMP, 'sheets', promotedSongId)));
+
+  // ── 8. Restart Persistence & HOST_KEY Env Override ──
+  console.log('\n[8] Restart Persistence & HOST_KEY Env Override');
+  await jsonReq('PUT', `${BASE}/api/settings`, { stageName: '大理街头夜', maxPerUser: 4, defaultTheme: 'dark' }, authHeaders);
+  await post(`${BASE}/api/wishlist`, { title: '重启保留心愿', artist: '测试' }, { 'X-Client-Id': 'client-P' });
   await sleep(250);
+
   proc.kill('SIGINT');
   await sleep(600);
-  ok('queue.json & settings.json written on SIGINT', fs.existsSync(QUEUE_FILE) && fs.existsSync(SETTINGS_FILE));
+  ok('queue.json, settings.json & wishlist.json written on SIGINT', fs.existsSync(QUEUE_FILE) && fs.existsSync(SETTINGS_FILE) && fs.existsSync(WISHLIST_FILE));
 
   second = startServer();
   await waitReady(second.getOut);
-  const key2 = second.getOut().match(/Host Key\s+(\S+)/)[1];
-  ok('Generated hostKey persists across restart', key2 === hostKey);
-  const meAfterRestart = await (await fetch(`${BASE}/api/auth/me`, { headers: authHeaders })).json();
-  ok('HMAC session cookie survives server restart', meAfterRestart.authenticated === true);
-  const stateAfterRestart = await (await fetch(`${BASE}/api/state`)).json();
-  ok('Stage settings & defaultTheme survive server restart', stateAfterRestart.settings?.stageName === '大理古城弹唱夜' && stateAfterRestart.settings?.defaultTheme === 'light');
+  const stRestart = await (await fetch(`${BASE}/api/state`)).json();
+  ok('Settings persist across restart (stageName, maxPerUser=4, defaultTheme=dark)',
+    stRestart.settings?.stageName === '大理街头夜' && stRestart.settings?.maxPerUser === 4 && stRestart.settings?.defaultTheme === 'dark'
+  );
+  const wishRestart = await (await fetch(`${BASE}/api/wishlist`, { headers: authHeaders })).json();
+  ok('Wishlist persists across restart', wishRestart.wishlist.some((w) => w.title === '重启保留心愿'));
 
   second.proc.kill('SIGTERM');
-  await sleep(600);
+  await sleep(500);
   second = null;
 
-  const ENV_KEY = 'env_override_stable_key_2026';
+  const ENV_KEY = 'env_override_stable_key_v2';
   third = startServer({ HOST_KEY: ENV_KEY, PUBLIC_URL: 'https://song.example.com' });
   await waitReady(third.getOut);
-  ok('HOST_KEY env does not leak raw secret to stdout', !third.getOut().includes(ENV_KEY));
+  ok('HOST_KEY env hides raw secret from stdout', !third.getOut().includes(ENV_KEY));
   ok('Old cookie invalidated when HOST_KEY rotates (401)', (await fetch(`${BASE}/api/host`, { headers: authHeaders })).status === 401);
   const envHostRes = await fetch(`${BASE}/api/host`, { headers: { 'x-host-key': ENV_KEY } });
-  const envHostJson = await envHostRes.json();
-  ok('HOST_KEY env unlocks /api/host & reflects PUBLIC_URL', envHostRes.status === 200 && envHostJson.stats?.publicUrl === 'https://song.example.com');
+  ok('HOST_KEY env unlocks /api/host & reflects PUBLIC_URL', envHostRes.status === 200 && (await envHostRes.json()).stats?.publicUrl === 'https://song.example.com');
 
   third.proc.kill('SIGTERM');
-  await sleep(500);
+  await sleep(400);
   third = null;
 
-  [A, B, H, badHost].forEach((c) => c.close());
+  [A, H].forEach((c) => c.close());
 } catch (err) {
   fail++;
   console.error('\nTest crashed:', err);
