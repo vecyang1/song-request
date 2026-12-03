@@ -506,6 +506,11 @@ function resolveSongForQueueItem(item) {
     const liveSong = songs.find((s) => s.id === item.songId);
     if (liveSong) return liveSong;
   }
+  if (item.title) {
+    const norm = item.title.trim().toLowerCase();
+    const byTitle = songs.find((s) => (s.title || '').trim().toLowerCase() === norm);
+    if (byTitle) return byTitle;
+  }
   return null;
 }
 

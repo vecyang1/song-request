@@ -123,10 +123,17 @@
     $('themeBtn').setAttribute('aria-label', I18N.t(isDark ? 'themeToggleLight' : 'themeToggleDark'));
   }
 
-  function myStatus(songId) {
+  function normTitle(t) {
+    return String(t || '').trim().toLowerCase();
+  }
+
+  function myStatus(song) {
     var mine = state.mine || [];
+    var sId = typeof song === 'string' ? song : (song && song.id);
+    var sTitle = typeof song === 'object' && song ? normTitle(song.title) : '';
     for (var i = 0; i < mine.length; i++) {
-      if (mine[i].songId === songId) return mine[i];
+      if (sId && mine[i].songId === sId) return mine[i];
+      if (sTitle && normTitle(mine[i].title) === sTitle) return mine[i];
     }
     return null;
   }
@@ -462,30 +469,36 @@
     }
 
     var nowSongId = state.nowPlaying ? state.nowPlaying.songId : '';
+    var nowSongTitle = state.nowPlaying ? normTitle(state.nowPlaying.title) : '';
     var myTag = state.ownerTag || '';
-    var queuedBySong = {};
+    var queuedById = {};
+    var queuedByTitle = {};
+    function recordQueue(map, key, entry) {
+      if (!key) return;
+      if (!map[key]) map[key] = entry;
+      else if (entry.isMine && !map[key].isMine) map[key] = entry;
+    }
     (state.queue || []).forEach(function (q) {
-      if (!q.songId) return;
       var qIsMine = !!(myTag && q.ownerTag === myTag);
-      if (!queuedBySong[q.songId]) {
-        queuedBySong[q.songId] = { position: q.position, isMine: qIsMine };
-      } else if (qIsMine && !queuedBySong[q.songId].isMine) {
-        queuedBySong[q.songId] = { position: q.position, isMine: true };
-      }
+      var entry = { position: q.position, isMine: qIsMine };
+      recordQueue(queuedById, q.songId, entry);
+      recordQueue(queuedByTitle, normTitle(q.title), entry);
     });
 
     shown.forEach(function (s) {
-      var picked = myStatus(s.id);
+      var picked = myStatus(s);
+      var sTitleKey = normTitle(s.title);
+      var isNow = !!((nowSongId && s.id === nowSongId) || (nowSongTitle && sTitleKey === nowSongTitle));
+      var qInfo = queuedById[s.id] || queuedByTitle[sTitleKey] || null;
       var btn = el('button', 'song-row' + (picked ? ' picked' : ''));
       btn.type = 'button';
 
       var meta = el('div', 'item-body');
       var titleRow = el('div', 'item-title');
       titleRow.appendChild(el('span', '', s.title));
-      if (nowSongId && s.id === nowSongId) {
+      if (isNow) {
         titleRow.appendChild(el('span', 'catalog-q-pill is-live', I18N.t('catalogPlayingPill')));
-      } else if (queuedBySong[s.id]) {
-        var qInfo = queuedBySong[s.id];
+      } else if (qInfo) {
         if (qInfo.isMine) {
           titleRow.appendChild(el('span', 'catalog-q-pill is-mine tabular', I18N.t('catalogMinePill', { n: qInfo.position })));
         } else {
