@@ -775,7 +775,11 @@
     var sLbl = $('stageBackTopLabel');
     if (sBtn && sLbl) {
       sLbl.textContent = I18N.t('backToTopShort');
-      sBtn.classList.toggle('no-bar', stageActiveTab !== 'lyrics');
+      var noBar = stageActiveTab !== 'lyrics';
+      sBtn.classList.toggle('no-bar', noBar);
+      var barEl = $('stageThumbBar');
+      var barH = (!noBar && stageOpen && barEl && !barEl.hidden) ? barEl.offsetHeight : 0;
+      sBtn.style.bottom = barH > 0 ? (barH + 16) + 'px' : '';
       var stageVisible = stageOpen && ($('stageBody').scrollTop || 0) > 240;
       sBtn.classList.toggle('show', stageVisible);
       sBtn.setAttribute('aria-hidden', stageVisible ? 'false' : 'true');
@@ -1710,6 +1714,7 @@
   $('stageBody').addEventListener('wheel', stopAutoScroll, { passive: true });
   $('stageBody').addEventListener('scroll', renderBackTop, { passive: true });
   window.addEventListener('scroll', renderBackTop, { passive: true });
+  window.addEventListener('resize', renderBackTop, { passive: true });
 
   $('backTopBtn').addEventListener('click', function () {
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

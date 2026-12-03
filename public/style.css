@@ -1309,6 +1309,16 @@ a:focus-visible {
   bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
 }
 
+@media (max-width: 640px) {
+  .back-top-btn.stage-fab {
+    bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .back-top-btn.stage-fab.no-bar {
+    bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 /* ── Host Collapsible Observability Strip ── */
 .obs-shell {
   margin-bottom: var(--space-3);
