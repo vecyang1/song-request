@@ -1,19 +1,26 @@
 {
   "name": "song-request",
-  "version": "2.0.4",
+  "version": "3.0.0",
   "private": true,
-  "description": "Live busking QR song-request & performer stage companion H5 with daylight-first dual themes, fair round-robin queue, ChordPro transposer, and private guitar sheet viewer",
+  "type": "module",
+  "description": "Multi-tenant live busking QR song-request & performer stage companion platform with daylight-first dual themes, fair round-robin queue, ChordPro transposer, private guitar sheet viewer, and built-in analytics",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "test": "node test/integration.mjs",
+    "start": "node --no-warnings=ExperimentalWarning server.js",
+    "test": "node --no-warnings=ExperimentalWarning test/integration.mjs && node --no-warnings=ExperimentalWarning test/analytics.mjs && node --no-warnings=ExperimentalWarning test/multitenant.mjs",
+    "test:legacy": "node --no-warnings=ExperimentalWarning test/integration.mjs",
+    "test:multitenant": "node --no-warnings=ExperimentalWarning test/multitenant.mjs",
+    "test:analytics": "node --no-warnings=ExperimentalWarning test/analytics.mjs",
     "postinstall": "node scripts/stage_pdfjs.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13.0"
   },
   "dependencies": {
-    "qrcode": "^1.5.4"
+    "@better-auth/i18n": "^1.7.29",
+    "better-auth": "^1.7.29",
+    "qrcode": "^1.5.4",
+    "wi-web-kit": "github:vecyang1/wi-web-kit#v0.5.0"
   },
   "devDependencies": {
     "pdfjs-dist": "5.4.149"

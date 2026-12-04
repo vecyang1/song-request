@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "surface_mode": "public-with-auth",
+  "scan_dirs": ["public"],
+  "exempt_files": [
+    "public/vendor/pdfjs/pdf.worker.min.mjs",
+    "public/vendor/pdfjs/pdf.min.mjs"
+  ],
+  "inherit_estate_private_domains": true,
+  "allow_domains": [],
+  "forbidden_tokens": [],
+  "forbidden_domains": [],
+  "forbidden_regexes": [
+    "G-[A-Z0-9]{10}",
+    "GTM-[A-Z0-9]{6,10}"
+  ],
+  "auth_boundary_tests": [
+    "test/integration.mjs",
+    "test/multitenant.mjs",
+    "test/analytics.mjs"
+  ],
+  "live_probe": {
+    "public_paths": ["/", "/start", "/privacy"],
+    "private_api_paths": [
+      "/api/host",
+      "/api/songs",
+      "/api/account/rooms",
+      "/api/platform/overview"
+    ],
+    "expected_unauth_status": [401],
+    "run_live_probe": false
+  }
+}

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>登录 · 现场点歌台</title>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/portal.css">
+</head>
+<body>
+<div class="wrap wrap-auth">
+
+  <header class="topbar portal-topbar">
+    <a class="brand brand-link" href="/start">
+      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V5l12-2v13"></path>
+        <circle cx="6" cy="18" r="3"></circle>
+        <circle cx="18" cy="16" r="3"></circle>
+      </svg>
+      <span class="brand-title" data-i18n="startBrand">现场点歌台</span>
+    </a>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
+        <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2"></path><path d="M12 20v2"></path>
+          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+          <path d="M2 12h2"></path><path d="M20 12h2"></path>
+          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+        </svg>
+        <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
+        <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+        <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="card auth-card">
+    <div class="auth-status-banner is-ok" id="signedInBanner" hidden>
+      <span id="signedInText"></span>
+      <div class="btn-row">
+        <a class="btn-sm ok-solid" id="signedInGoBtn" href="/app" data-i18n="authGoWorkspace">进入工作台</a>
+        <button class="btn-sm" id="signedInSwitchBtn" type="button" data-i18n="authSwitchAccount">退出并切换账号</button>
+      </div>
+    </div>
+
+    <nav class="tabs tabs-2" id="authModeTabs" role="tablist">
+      <button class="tab active" type="button" role="tab" data-mode="login" aria-selected="true" data-i18n="authTabLogin">登录</button>
+      <button class="tab" type="button" role="tab" data-mode="register" aria-selected="false" data-i18n="authTabRegister">注册</button>
+    </nav>
+
+    <div class="auth-head">
+      <h1 class="auth-title" id="authHeading" data-i18n="authTitleLogin">登录你的点歌工作台</h1>
+      <p class="auth-sub" id="authSubheading" data-i18n="authSubLogin">使用邮箱密码或一次性验证码进入房间管理与续费中心。</p>
+    </div>
+
+    <div class="auth-status-banner" id="authAlert" role="alert" hidden></div>
+
+    <!-- Mode: Login -->
+    <section id="paneLogin">
+      <div class="tabs tabs-2 auth-sub-tabs" id="loginMethodTabs" role="tablist">
+        <button class="tab active" type="button" role="tab" data-method="password" aria-selected="true" data-i18n="authMethodPassword">密码登录</button>
+        <button class="tab" type="button" role="tab" data-method="otp" aria-selected="false" data-i18n="authMethodOtp">邮箱验证码</button>
+      </div>
+
+      <form id="loginPasswordForm" novalidate>
+        <div class="hp-field" aria-hidden="true">
+          <label for="loginHp">Website</label>
+          <input type="text" id="loginHp" name="website" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="loginEmail" data-i18n="fieldEmailLabel">邮箱地址</label>
+          <input class="input" type="email" id="loginEmail" name="email" autocomplete="email" placeholder="singer@example.com" data-i18n-placeholder="fieldEmailPh" required>
+        </div>
+        <div class="field">
+          <label for="loginPassword" data-i18n="fieldPasswordLabel">密码</label>
+          <input class="input" type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="输入密码" data-i18n-placeholder="fieldPasswordPh" required>
+        </div>
+        <button class="btn btn-primary full-width" id="loginPasswordSubmit" type="submit" data-i18n="btnLoginSubmit">登录</button>
+        <div class="auth-inline-row">
+          <button class="text-link-btn" id="openResetBtn" type="button" data-i18n="linkForgotPassword">忘记密码？</button>
+          <a class="text-link-btn" href="/start" data-i18n="linkBackToStart">返回首页</a>
+        </div>
+      </form>
+
+      <form id="loginOtpForm" hidden novalidate>
+        <div class="hp-field" aria-hidden="true">
+          <label for="otpHp">Website</label>
+          <input type="text" id="otpHp" name="website" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="otpEmail" data-i18n="fieldEmailLabel">邮箱地址</label>
+          <div class="otp-row">
+            <input class="input" type="email" id="otpEmail" name="email" autocomplete="email" placeholder="singer@example.com" data-i18n-placeholder="fieldEmailPh" required>
+            <button class="btn btn-ghost" id="sendOtpBtn" type="button" data-i18n="btnSendOtp">发送验证码</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="otpCode" data-i18n="fieldOtpLabel">6 位邮箱验证码</label>
+          <input class="input tabular mono" type="text" id="otpCode" name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="输入 6 位数字" data-i18n-placeholder="fieldOtpPh" required>
+        </div>
+        <button class="btn btn-primary full-width" id="loginOtpSubmit" type="submit" data-i18n="btnLoginSubmit">登录</button>
+        <p class="spam-hint" id="otpSpamHint" hidden data-i18n="spamHintText">邮件已发往目标邮箱。如 2 分钟内未在收件箱看到，检查垃圾邮件箱或订阅邮件夹。</p>
+      </form>
+    </section>
+
+    <!-- Mode: Register -->
+    <section id="paneRegister" hidden>
+      <form id="registerForm" novalidate>
+        <div class="hp-field" aria-hidden="true">
+          <label for="regHp">Website</label>
+          <input type="text" id="regHp" name="website" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="regName" data-i18n="fieldNameLabel">舞台称呼或姓名</label>
+          <input class="input" type="text" id="regName" name="name" maxlength="40" autocomplete="name" placeholder="例如：林间民谣" data-i18n-placeholder="fieldNamePh" required>
+        </div>
+        <div class="field">
+          <label for="regEmail" data-i18n="fieldEmailLabel">邮箱地址</label>
+          <input class="input" type="email" id="regEmail" name="email" autocomplete="email" placeholder="singer@example.com" data-i18n-placeholder="fieldEmailPh" required>
+        </div>
+        <div class="field">
+          <label for="regPassword" data-i18n="fieldPasswordLabel">密码</label>
+          <input class="input" type="password" id="regPassword" name="password" minlength="8" autocomplete="new-password" placeholder="至少 8 位字符" data-i18n-placeholder="fieldNewPasswordPh" required>
+        </div>
+        <button class="btn btn-primary full-width" id="regSubmit" type="submit" data-i18n="btnRegisterSubmit">创建账号</button>
+        <div class="auth-inline-row">
+          <a class="text-link-btn" href="/start" data-i18n="linkBackToStart">返回首页</a>
+          <a class="text-link-btn" href="/privacy" data-i18n="footerPrivacy">隐私与偏好</a>
+        </div>
+      </form>
+    </section>
+
+    <!-- Mode: Reset Password -->
+    <section id="paneReset" hidden>
+      <form id="resetRequestForm" novalidate>
+        <div class="hp-field" aria-hidden="true">
+          <label for="resetHp">Website</label>
+          <input type="text" id="resetHp" name="website" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="resetEmail" data-i18n="fieldEmailLabel">邮箱地址</label>
+          <input class="input" type="email" id="resetEmail" name="email" autocomplete="email" placeholder="singer@example.com" data-i18n-placeholder="fieldEmailPh" required>
+        </div>
+        <button class="btn btn-primary full-width" id="resetRequestSubmit" type="submit" data-i18n="btnResetRequest">发送重置邮件</button>
+        <p class="spam-hint" id="resetSpamHint" hidden data-i18n="spamHintText">邮件已发往目标邮箱。如 2 分钟内未在收件箱看到，检查垃圾邮件箱或订阅邮件夹。</p>
+      </form>
+
+      <form id="resetConfirmForm" hidden novalidate>
+        <div class="field">
+          <label for="resetNewPass" data-i18n="fieldPasswordLabel">密码</label>
+          <input class="input" type="password" id="resetNewPass" name="newPassword" minlength="8" autocomplete="new-password" placeholder="至少 8 位字符" data-i18n-placeholder="fieldNewPasswordPh" required>
+        </div>
+        <div class="field">
+          <label for="resetConfirmPass" data-i18n="fieldConfirmPasswordLabel">确认新密码</label>
+          <input class="input" type="password" id="resetConfirmPass" name="confirmPassword" minlength="8" autocomplete="new-password" placeholder="再次输入新密码" data-i18n-placeholder="fieldConfirmPasswordPh" required>
+        </div>
+        <button class="btn btn-primary full-width" id="resetConfirmSubmit" type="submit" data-i18n="btnResetConfirm">确认修改密码</button>
+      </form>
+
+      <div class="auth-inline-row">
+        <button class="text-link-btn" id="backToLoginBtn" type="button" data-i18n="linkBackToLogin">返回登录</button>
+        <a class="text-link-btn" href="/start" data-i18n="linkBackToStart">返回首页</a>
+      </div>
+    </section>
+  </main>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/i18n.js"></script>
+<script src="/i18n-portal.js"></script>
+<script src="/auth.js"></script>
+</body>
+</html>

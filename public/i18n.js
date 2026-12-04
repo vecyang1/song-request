@@ -295,6 +295,45 @@
       toastCopied: '已复制',
       toastCopyFailed: '复制失败',
       toastQrPending: '二维码加载中',
+      // Multi-tenant, Insights, Portability & Global Tipping
+      tabInsights: '洞察',
+      footerCreateStage: '创建你的点歌台',
+      footerPrivacy: '隐私与偏好',
+      tipLinksHeading: '海外打赏链接',
+      tipOpenLink: '去打赏',
+      bannerExpiredAudience: '当前舞台套餐已到期，暂不接收新点歌，可继续浏览歌单',
+      bannerSuspendedAudience: '当前舞台暂不可用',
+      bannerGraceHost: '套餐即将到期，当前处于宽限期，续费即可保持不中断',
+      bannerExpiredHost: '套餐已到期，曲库导出与谱面下载仍可用，续费后立即恢复编辑与点歌',
+      rentalPlanTrial: '免费试用',
+      rentalPlanActive: '有效中',
+      rentalPlanGrace: '宽限期',
+      rentalPlanExpired: '已到期',
+      rentalPlanSuspended: '已暂停',
+      rentalLifetime: '永久有效',
+      rentalDaysLeft: '剩 {n} 天',
+      navMyStages: '我的舞台',
+      navRenew: '续费/激活',
+      gateAccountLoginLink: '使用邮箱账号登录',
+      btnExportCsv: '导出 CSV',
+      importHintMulti: '支持三类格式：每行「歌名 - 原唱 | 分类 | 调式」、CSV 表格或 JSON 数组',
+      importUploadFile: '选择 JSON / CSV 文件',
+      importTemplateLabel: '套用入门歌单模板',
+      importTemplateApply: '导入模板',
+      tplCnFolkPop: '华语民谣流行（10首）',
+      tplEnAcoustic: '欧美原声弹唱（10首）',
+      tplJpAcoustic: '日语弹唱精选（8首）',
+      toastTemplateApplied: '已导入模板（新增 {added} 首）',
+      fieldTimezone: '舞台时区',
+      tipLinksMgrTitle: '海外打赏链接',
+      tipLinksMgrDesc: '支持 Buy Me a Coffee、Ko-fi、PayPal、Stripe 等 HTTPS 链接，最多 4 个',
+      tipLinkAddBtn: '添加打赏链接',
+      tipLinkLabelPh: '按钮名称，如请喝咖啡',
+      tipLinkUrlPh: 'https://...',
+      tipLinkRemove: '移除',
+      stageKeyRotateBtn: '重置舞台密钥',
+      confirmRotateStageKey: '重置后旧的控制台登录二维码将失效，确定继续？',
+      toastStageKeyRotated: '舞台密钥已更新',
       // Time
       agoSec: '{n}秒前',
       agoMin: '{n}分钟前',
@@ -320,6 +359,11 @@
         tip_invalid_format: '仅支持 PNG / JPEG / WebP',
         sheet_too_large: '文件超过 15MB 限制',
         sheet_invalid_format: '仅支持 PDF / PNG / JPEG / WebP',
+        tenant_expired: '当前舞台套餐已到期，续费或兑换激活码后恢复',
+        tenant_suspended: '当前舞台已暂停服务',
+        quota_songs_exceeded: '已达当前套餐曲目数量上限',
+        quota_storage_exceeded: '已达当前套餐曲谱存储上限',
+        plan_upgrade_required: '当前套餐暂不支持此功能，请升级套餐',
       },
     },
     en: {
@@ -606,6 +650,45 @@
       toastCopied: 'Copied',
       toastCopyFailed: 'Copy failed',
       toastQrPending: 'QR loading',
+      // Multi-tenant, Insights, Portability & Global Tipping
+      tabInsights: 'Insights',
+      footerCreateStage: 'Create Your Stage',
+      footerPrivacy: 'Privacy',
+      tipLinksHeading: 'Online Tip Links',
+      tipOpenLink: 'Send Tip',
+      bannerExpiredAudience: 'This stage pass has expired; browsing remains open while new requests are paused',
+      bannerSuspendedAudience: 'This stage is currently unavailable',
+      bannerGraceHost: 'Pass expired — grace period active. Renew now to keep requests uninterrupted',
+      bannerExpiredHost: 'Pass expired — setlist export and sheet downloads stay open. Renew to resume edits and live requests',
+      rentalPlanTrial: 'Trial',
+      rentalPlanActive: 'Active',
+      rentalPlanGrace: 'Grace',
+      rentalPlanExpired: 'Expired',
+      rentalPlanSuspended: 'Paused',
+      rentalLifetime: 'Lifetime',
+      rentalDaysLeft: '{n}d left',
+      navMyStages: 'My Stages',
+      navRenew: 'Renew',
+      gateAccountLoginLink: 'Sign in with email account',
+      btnExportCsv: 'CSV',
+      importHintMulti: 'Supports lines (Title - Artist | Tag | Key), CSV table, or JSON array',
+      importUploadFile: 'Choose JSON / CSV file',
+      importTemplateLabel: 'Starter setlist template',
+      importTemplateApply: 'Apply',
+      tplCnFolkPop: 'Mandarin Folk & Pop (10)',
+      tplEnAcoustic: 'English Acoustic (10)',
+      tplJpAcoustic: 'Japanese Acoustic (8)',
+      toastTemplateApplied: 'Template added ({added} songs)',
+      fieldTimezone: 'Stage Timezone',
+      tipLinksMgrTitle: 'Online Tip Links',
+      tipLinksMgrDesc: 'Up to 4 HTTPS links (Buy Me a Coffee, Ko-fi, PayPal, Stripe, Venmo)',
+      tipLinkAddBtn: 'Add Tip Link',
+      tipLinkLabelPh: 'Label, e.g. Buy me a coffee',
+      tipLinkUrlPh: 'https://...',
+      tipLinkRemove: 'Remove',
+      stageKeyRotateBtn: 'Rotate Stage Key',
+      confirmRotateStageKey: 'Rotating invalidates previous Host QR login links. Continue?',
+      toastStageKeyRotated: 'Stage key rotated',
       // Time
       agoSec: '{n}s ago',
       agoMin: '{n}m ago',
@@ -631,6 +714,11 @@
         tip_invalid_format: 'PNG / JPEG / WebP only',
         sheet_too_large: 'File exceeds 15MB limit',
         sheet_invalid_format: 'PDF / PNG / JPEG / WebP only',
+        tenant_expired: 'Stage pass expired — renew or redeem a code to resume',
+        tenant_suspended: 'Stage is currently suspended',
+        quota_songs_exceeded: 'Song limit reached for current plan',
+        quota_storage_exceeded: 'Sheet storage limit reached for current plan',
+        plan_upgrade_required: 'Upgrade your pass to unlock this feature',
       },
     },
     ja: {
@@ -917,6 +1005,45 @@
       toastCopied: 'コピーしました',
       toastCopyFailed: 'コピー失敗',
       toastQrPending: '読み込み中',
+      // Multi-tenant, Insights, Portability & Global Tipping
+      tabInsights: '分析',
+      footerCreateStage: '自分のステージを作る',
+      footerPrivacy: 'プライバシー',
+      tipLinksHeading: 'オンライン投げ銭',
+      tipOpenLink: '応援する',
+      bannerExpiredAudience: 'このステージは期限切れのため新規リクエスト受付を停止中です',
+      bannerSuspendedAudience: 'このステージは現在利用できません',
+      bannerGraceHost: '期限切れ猶予期間中です。途切れず続けるには更新してください',
+      bannerExpiredHost: '期限切れです。曲目と譜面の書き出しはいつでも可能です。更新すると再開します',
+      rentalPlanTrial: '試用中',
+      rentalPlanActive: '有効',
+      rentalPlanGrace: '猶予中',
+      rentalPlanExpired: '期限切',
+      rentalPlanSuspended: '停止中',
+      rentalLifetime: '永久有効',
+      rentalDaysLeft: '残 {n} 日',
+      navMyStages: 'マイステージ',
+      navRenew: '更新・有効化',
+      gateAccountLoginLink: 'メールアカウントでログイン',
+      btnExportCsv: 'CSV書出',
+      importHintMulti: '1行1曲形式、CSV表、またはJSON配列に対応',
+      importUploadFile: 'JSON / CSV ファイルを選択',
+      importTemplateLabel: '初期セットリストテンプレート',
+      importTemplateApply: '適用',
+      tplCnFolkPop: '中国語フォーク・ポップ（10曲）',
+      tplEnAcoustic: '洋楽アコースティック（10曲）',
+      tplJpAcoustic: '邦楽弾き語り（8曲）',
+      toastTemplateApplied: 'テンプレートを追加しました（{added}曲）',
+      fieldTimezone: 'タイムゾーン',
+      tipLinksMgrTitle: 'オンライン投げ銭リンク',
+      tipLinksMgrDesc: 'HTTPSリンクを最大4件まで登録できます',
+      tipLinkAddBtn: 'リンクを追加',
+      tipLinkLabelPh: '表示名',
+      tipLinkUrlPh: 'https://...',
+      tipLinkRemove: '削除',
+      stageKeyRotateBtn: 'ステージキーを再発行',
+      confirmRotateStageKey: '再発行すると以前のホストQRは使えなくなります。続けますか？',
+      toastStageKeyRotated: 'ステージキーを更新しました',
       // Time
       agoSec: '{n}秒前',
       agoMin: '{n}分前',
@@ -942,6 +1069,11 @@
         tip_invalid_format: 'PNG / JPEG / WebPのみ対応',
         sheet_too_large: '15MBを超えています',
         sheet_invalid_format: 'PDF / PNG / JPEG / WebPのみ対応',
+        tenant_expired: '利用期限が切れています。更新またはコード適用で再開します',
+        tenant_suspended: 'このステージは一時停止中です',
+        quota_songs_exceeded: '現在のプランの曲数上限に達しました',
+        quota_storage_exceeded: '現在のプランの譜面容量上限に達しました',
+        plan_upgrade_required: 'この機能には上位パスが必要です',
       },
     },
   };
@@ -1069,9 +1201,35 @@
     }
   }
 
+  function extend(extra) {
+    if (!extra || typeof extra !== 'object') return;
+    for (var i = 0; i < SUPPORTED.length; i++) {
+      var lang = SUPPORTED[i];
+      if (!extra[lang] || typeof extra[lang] !== 'object') continue;
+      var target = DICT[lang];
+      var src = extra[lang];
+      for (var key in src) {
+        if (!Object.prototype.hasOwnProperty.call(src, key)) continue;
+        if (key === 'errCodes' && src.errCodes && typeof src.errCodes === 'object') {
+          target.errCodes = Object.assign(target.errCodes || {}, src.errCodes);
+        } else {
+          target[key] = src[key];
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(global.__SR_I18N_QUEUE)) {
+    for (var qi = 0; qi < global.__SR_I18N_QUEUE.length; qi++) {
+      extend(global.__SR_I18N_QUEUE[qi]);
+    }
+    global.__SR_I18N_QUEUE = [];
+  }
+
   global.SR_I18N = {
     getLang: function () { return currentLang; },
     setLang: setLang,
+    extend: extend,
     t: t,
     tagLabel: tagLabel,
     errMessage: errMessage,

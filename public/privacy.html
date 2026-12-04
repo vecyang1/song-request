@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="sr-analytics" content='{"enabled":false,"surface":"privacy"}'>
+<title>隐私与统计设置</title>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/analytics.css">
+</head>
+<body>
+<div class="wrap wrap-wide">
+
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+        <path d="m9 12 2 2 4-4"></path>
+      </svg>
+      <h1 class="brand-title" data-i18n="privacyBrand">隐私与统计设置</h1>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
+        <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2"></path><path d="M12 20v2"></path>
+          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+          <path d="M2 12h2"></path><path d="M20 12h2"></path>
+          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+        </svg>
+        <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
+        <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+        <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="sr-privacy-stack">
+    <p class="sr-privacy-lead" data-i18n="privacyLead">以下内容如实说明本服务在公开页面与歌手舞台中记录的数据范围、保存周期与控制方式。</p>
+
+    <section class="sr-privacy-card" aria-labelledby="privStatusHeading">
+      <h2 class="sr-privacy-heading" id="privStatusHeading" data-i18n="privacyStatusTitle">当前偏好设置</h2>
+
+      <div class="sr-privacy-status-row">
+        <span class="sr-privacy-status-label" data-i18n="privacyStatusLabel">统计状态</span>
+        <span class="sr-status-tag" id="privStatusPill">—</span>
+      </div>
+
+      <div class="sr-privacy-status-row">
+        <span class="sr-privacy-status-label" data-i18n="privacyPolicyLabel">地区规则</span>
+        <span class="sr-status-tag" id="privPolicyPill">—</span>
+      </div>
+
+      <div class="sr-privacy-status-row">
+        <span class="sr-privacy-status-label" data-i18n="privacyGpcLabel">浏览器隐私信号</span>
+        <span class="sr-status-tag" id="privGpcPill">—</span>
+      </div>
+
+      <div class="sr-privacy-btn-row">
+        <button class="sr-consent-btn sr-consent-btn-accept" id="privAllowBtn" type="button" data-i18n="privacyBtnAllow">允许匿名统计</button>
+        <button class="sr-consent-btn sr-consent-btn-decline" id="privDenyBtn" type="button" data-i18n="privacyBtnOptOut">关闭外部统计</button>
+        <button class="sr-action-btn" id="privResetBtn" type="button" data-i18n="privacyBtnReset">重置选择</button>
+      </div>
+    </section>
+
+    <section class="sr-privacy-card" aria-labelledby="privSec1Heading">
+      <h2 class="sr-privacy-heading" id="privSec1Heading" data-i18n="privacySecFirstPartyTitle">舞台基础运行与匿名数据</h2>
+      <p class="sr-privacy-lead" data-i18n="privacySecFirstPartyLead">为保证实时点歌队列正常运转并为歌手提供准确的现场统计，服务器会记录去标识化的基础事件：</p>
+      <ul class="sr-privacy-list">
+        <li data-i18n="privacySecFirstPartyItem1">记录房间访问来源、点歌次数、高峰时段、设备类型与界面语言，不保存明文地址或个人身份信息。</li>
+        <li data-i18n="privacySecFirstPartyItem2">原始去标识化事件最长保存 90 天，按小时与按日汇总的匿名统计最长保存 24 个月。</li>
+        <li data-i18n="privacySecFirstPartyItem3">观众填写的称呼、点歌留言、想听备注以及歌手私密吉他谱均仅用于现场演出，绝不发送给第三方统计服务。</li>
+      </ul>
+    </section>
+
+    <section class="sr-privacy-card" aria-labelledby="privSec2Heading">
+      <h2 class="sr-privacy-heading" id="privSec2Heading" data-i18n="privacySecExternalTitle">外部访问分析服务</h2>
+      <p class="sr-privacy-lead" data-i18n="privacySecExternalLead">仅在公开介绍页、定价页与公开点歌页，经允许后加载 Google Analytics 与 Microsoft Clarity 用于分析访问来源与界面交互体验：</p>
+      <ul class="sr-privacy-list">
+        <li data-i18n="privacySecExternalItem1">歌手控制台、账号登录页、账单管理页与私密歌谱阅读器完全不加载任何第三方统计或录屏脚本。</li>
+        <li data-i18n="privacySecExternalItem2">公开点歌页中的称呼与留言输入框默认开启脱敏遮罩，防止文本内容进入交互记录。</li>
+        <li data-i18n="privacySecExternalItem3">如果你关闭外部统计或浏览器开启了全球隐私控制信号，系统将立即停止发送外部统计与广告关联信号。</li>
+      </ul>
+    </section>
+
+    <section class="sr-privacy-card" aria-labelledby="privSec3Heading">
+      <h2 class="sr-privacy-heading" id="privSec3Heading" data-i18n="privacySecStorageTitle">本地存储与控制权</h2>
+      <p class="sr-privacy-lead" data-i18n="privacySecStorageLead">你可以随时在本页面更改统计偏好，或通过浏览器清除本地存储：</p>
+      <ul class="sr-privacy-list">
+        <li data-i18n="privacySecStorageItem1">必要存储仅用于记住日夜主题、界面语言、排队额度标识以及歌手登录态。</li>
+        <li data-i18n="privacySecStorageItem2">你可以随时点击上方按钮撤回授权或关闭外部统计，设置即时生效且无需刷新。</li>
+      </ul>
+    </section>
+
+    <nav class="sr-privacy-nav" aria-label="Navigation">
+      <a class="sr-action-link" href="/" data-i18n="privacyBackStage">返回点歌台</a>
+      <a class="sr-action-link" href="/start" data-i18n="privacyBackStart">了解平台方案</a>
+    </nav>
+  </main>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/i18n.js"></script>
+<script src="/i18n-analytics.js"></script>
+<script src="/analytics-client.js"></script>
+<script src="/privacy.js"></script>
+</body>
+</html>

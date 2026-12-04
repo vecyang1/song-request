@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>平台管理台 · 现场点歌台</title>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/portal.css">
+</head>
+<body>
+<div class="wrap wrap-portal">
+
+  <header class="topbar portal-topbar">
+    <a class="brand brand-link" href="/platform">
+      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+      </svg>
+      <h1 class="brand-title" data-i18n="platBrand">平台管理台</h1>
+    </a>
+
+    <div class="top-actions">
+      <a class="topbar-nav-link" href="/app" data-i18n="platLinkWorkspace">我的工作台</a>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
+        <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2"></path><path d="M12 20v2"></path>
+          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+          <path d="M2 12h2"></path><path d="M20 12h2"></path>
+          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+        </svg>
+        <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
+        <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+        <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+      </div>
+      <button class="logout-btn" id="platSignOutBtn" type="button" hidden data-i18n="platSignOut">退出</button>
+    </div>
+  </header>
+
+  <!-- Dedicated Platform Admin Login Gate -->
+  <section class="card gate-card" id="platformGate" hidden>
+    <h2 class="sheet-title" data-i18n="platGateTitle">管理员身份验证</h2>
+    <p class="gate-hint" data-i18n="platGateHint">输入平台管理密钥，或使用平台所有者账号登录。</p>
+    <div class="auth-status-banner is-error" id="platGateErr" role="alert" hidden></div>
+    <form id="platLoginForm" novalidate>
+      <div class="field">
+        <label for="platKeyInput" data-i18n="platKeyLabel">平台管理密钥</label>
+        <input class="input" type="password" id="platKeyInput" name="key" autocomplete="current-password" placeholder="输入管理密钥" data-i18n-placeholder="platKeyPh" required>
+      </div>
+      <button class="btn btn-primary full-width" id="platKeySubmit" type="submit" data-i18n="platKeySubmit">验证并进入</button>
+    </form>
+    <div class="auth-inline-row">
+      <a class="text-link-btn" href="/login?next=%2Fplatform" data-i18n="platOwnerLoginLink">使用所有者账号登录</a>
+    </div>
+  </section>
+
+  <!-- Authenticated Super-Admin Workspace -->
+  <main id="platformApp" hidden>
+    <nav class="tabs tabs-5" id="platTabs" role="tablist">
+      <button class="tab active" type="button" role="tab" data-tab="overview" aria-selected="true" data-i18n="platTabOverview">总览</button>
+      <button class="tab" type="button" role="tab" data-tab="tenants" aria-selected="false" data-i18n="platTabTenants">租户</button>
+      <button class="tab" type="button" role="tab" data-tab="codes" aria-selected="false" data-i18n="platTabCodes">激活码</button>
+      <button class="tab" type="button" role="tab" data-tab="security" aria-selected="false" data-i18n="platTabSecurity">安全</button>
+      <button class="tab" type="button" role="tab" data-tab="audit" aria-selected="false" data-i18n="platTabAudit">审计</button>
+    </nav>
+
+    <!-- Tab 1: Overview -->
+    <section id="tab-overview">
+      <div class="workspace-head">
+        <div>
+          <h2 class="workspace-title" data-i18n="ovTitle">平台运行概览</h2>
+          <p class="workspace-sub" data-i18n="ovSub">实时租户状态、在线连接、存储占用与近期互动量。</p>
+        </div>
+        <button class="btn-sm" id="refreshOverviewBtn" type="button" data-i18n="platRefresh">刷新</button>
+      </div>
+
+      <div class="kpi-grid" id="overviewKpis"></div>
+
+      <section class="card">
+        <h3 class="workspace-title" data-i18n="ovDistTitle">租户状态分布</h3>
+        <div class="status-bar-list" id="overviewStatusBars"></div>
+      </section>
+    </section>
+
+    <!-- Tab 2: Tenants -->
+    <section id="tab-tenants" hidden>
+      <div class="workspace-head">
+        <h2 class="workspace-title" data-i18n="tenTitle">租户管理</h2>
+        <button class="btn-sm" id="refreshTenantsBtn" type="button" data-i18n="platRefresh">刷新</button>
+      </div>
+
+      <div class="filter-toolbar">
+        <div class="search-box">
+          <svg class="icon search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input class="input" type="search" id="tenantSearchInput" placeholder="搜房间标识、舞台名或邮箱" data-i18n-placeholder="tenSearchPh" autocomplete="off">
+        </div>
+        <div class="seg-filter" id="tenantStatusFilter" role="tablist">
+          <button class="seg-btn active" type="button" data-status="" data-i18n="tenFilterAll">全部</button>
+          <button class="seg-btn" type="button" data-status="active" data-i18n="statusActive">正常生效</button>
+          <button class="seg-btn" type="button" data-status="trial" data-i18n="statusTrial">试用中</button>
+          <button class="seg-btn" type="button" data-status="grace" data-i18n="statusGrace">宽限期</button>
+          <button class="seg-btn" type="button" data-status="expired" data-i18n="statusExpired">已到期</button>
+          <button class="seg-btn" type="button" data-status="suspended" data-i18n="statusSuspended">已暂停</button>
+        </div>
+      </div>
+
+      <div class="table-scroll" id="tenantsTableWrap" hidden>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th data-i18n="colTenRoom">房间</th>
+              <th data-i18n="colTenOwner">所有者</th>
+              <th data-i18n="colTenStatus">方案与状态</th>
+              <th data-i18n="colTenExpiry">有效期</th>
+              <th data-i18n="colTenUsage">曲库 / 乐谱 / 在线</th>
+              <th data-i18n="colTenActions">操作</th>
+            </tr>
+          </thead>
+          <tbody id="tenantsTbody"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="tenantsEmpty" hidden data-i18n="tenEmpty">未找到匹配的租户。</div>
+    </section>
+
+    <!-- Tab 3: Redeem Codes -->
+    <section id="tab-codes" hidden>
+      <div class="billing-stack">
+        <section class="card">
+          <h2 class="workspace-title" data-i18n="codeGenTitle">批量生成激活码</h2>
+          <p class="workspace-sub" data-i18n="codeGenSub">明文仅在生成瞬间展示一次，数据库仅保留哈希摘要。</p>
+
+          <form id="codeGenForm" novalidate>
+            <div class="code-gen-grid">
+              <div class="field">
+                <label for="codeCountInput" data-i18n="codeCountLabel">生成数量，1 至 100</label>
+                <input class="input tabular" type="number" id="codeCountInput" inputmode="numeric" min="1" max="100" value="5" required>
+              </div>
+              <div class="field">
+                <label for="codePlanSelect" data-i18n="codePlanLabel">绑定方案</label>
+                <select class="inline-select" id="codePlanSelect">
+                  <option value="pass_30d">pass_30d</option>
+                  <option value="pass_90d">pass_90d</option>
+                  <option value="pass_365d">pass_365d</option>
+                  <option value="lifetime">lifetime</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="codeDaysInput" data-i18n="codeDaysLabel">有效天数（0 为永久）</label>
+                <input class="input tabular" type="number" id="codeDaysInput" inputmode="numeric" min="0" max="3650" value="30" required>
+              </div>
+              <div class="field">
+                <label for="codeMaxUsesInput" data-i18n="codeMaxUsesLabel">单码可用次数</label>
+                <input class="input tabular" type="number" id="codeMaxUsesInput" inputmode="numeric" min="1" max="1000" value="1" required>
+              </div>
+              <div class="field">
+                <label for="codeExpiresInput" data-i18n="codeExpireLabel">码有效期天数（留空不过期）</label>
+                <input class="input tabular" type="number" id="codeExpiresInput" inputmode="numeric" min="1" max="3650" placeholder="90">
+              </div>
+              <div class="field">
+                <label for="codeNoteInput" data-i18n="codeNoteLabel">批次备注</label>
+                <input class="input" type="text" id="codeNoteInput" maxlength="80" placeholder="例如：2026-12 线下演出批次" data-i18n-placeholder="codeNotePh">
+              </div>
+            </div>
+            <button class="btn btn-primary" id="codeGenSubmit" type="submit" data-i18n="codeGenBtn">生成激活码</button>
+          </form>
+
+          <div class="generated-codes-panel" id="generatedCodesPanel" hidden>
+            <strong data-i18n="codeOnceWarn">以下明文激活码仅显示一次，立即复制或导出 CSV 保存。</strong>
+            <pre class="generated-codes-list" id="generatedCodesList"></pre>
+            <div class="btn-row">
+              <button class="btn-sm ok-solid" id="copyGeneratedCodesBtn" type="button" data-i18n="codeCopyAllBtn">复制全部</button>
+              <button class="btn-sm" id="downloadGeneratedCsvBtn" type="button" data-i18n="codeDownloadCsvBtn">下载 CSV</button>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <div class="workspace-head">
+            <h3 class="workspace-title" data-i18n="codeListTitle">历史激活码</h3>
+            <button class="btn-sm" id="refreshCodesBtn" type="button" data-i18n="platRefresh">刷新</button>
+          </div>
+          <div class="table-scroll" id="codesTableWrap" hidden>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colCodePrefix">前缀</th>
+                  <th data-i18n="colCodePlan">方案与天数</th>
+                  <th data-i18n="colCodeUses">已用 / 上限</th>
+                  <th data-i18n="colCodeNote">备注</th>
+                  <th data-i18n="colCodeExpires">码截止</th>
+                  <th data-i18n="colCodeState">状态</th>
+                  <th data-i18n="colCodeAct">操作</th>
+                </tr>
+              </thead>
+              <tbody id="codesTbody"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="codesEmpty" hidden data-i18n="codeListEmpty">暂无激活码记录。</div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Tab 4: Security -->
+    <section id="tab-security" hidden>
+      <div class="workspace-head">
+        <div>
+          <h2 class="workspace-title" data-i18n="secTitle">安全风控摘要</h2>
+          <p class="workspace-sub" data-i18n="secSub">跨租户探测、异常枚举与自动限流熔断记录。</p>
+        </div>
+        <button class="btn-sm" id="refreshSecurityBtn" type="button" data-i18n="platRefresh">刷新</button>
+      </div>
+
+      <div class="kpi-grid" id="securityKpis"></div>
+
+      <div class="billing-stack">
+        <section>
+          <div class="section-head">
+            <h3 class="section-title" data-i18n="secActorsTitle">重点风控主体</h3>
+          </div>
+          <div class="table-scroll" id="secActorsTableWrap" hidden>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colSecActor">主体标识</th>
+                  <th data-i18n="colSecScore">风险分</th>
+                  <th data-i18n="colSecState">状态</th>
+                  <th data-i18n="colSecSignal">信号类型</th>
+                  <th data-i18n="colSecTime">时间</th>
+                </tr>
+              </thead>
+              <tbody id="secActorsTbody"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="secActorsEmpty" hidden data-i18n="secActorsEmpty">当前无异常风控主体。</div>
+        </section>
+
+        <section>
+          <div class="section-head">
+            <h3 class="section-title" data-i18n="secEventsTitle">近期风险信号</h3>
+          </div>
+          <div class="table-scroll" id="secEventsTableWrap" hidden>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colSecTime">时间</th>
+                  <th data-i18n="colSecActor">主体标识</th>
+                  <th data-i18n="colSecSignal">信号类型</th>
+                  <th data-i18n="colSecState">状态</th>
+                </tr>
+              </thead>
+              <tbody id="secEventsTbody"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="secEventsEmpty" hidden data-i18n="secEventsEmpty">近期无风险事件。</div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Tab 5: Audit Log -->
+    <section id="tab-audit" hidden>
+      <div class="workspace-head">
+        <div>
+          <h2 class="workspace-title" data-i18n="audTitle">审计日志</h2>
+          <p class="workspace-sub" data-i18n="audSub">按时间倒序展示管理员操作、租户创建、兑换与账单事件。</p>
+        </div>
+        <button class="btn-sm" id="refreshAuditBtn" type="button" data-i18n="platRefresh">刷新</button>
+      </div>
+
+      <div class="filter-toolbar">
+        <div class="search-box">
+          <svg class="icon search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input class="input" type="search" id="auditFilterInput" placeholder="按动作、租户或操作者筛选" data-i18n-placeholder="audFilterPh" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="table-scroll" id="auditTableWrap" hidden>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th data-i18n="colAudTime">时间</th>
+              <th data-i18n="colAudAction">动作</th>
+              <th data-i18n="colAudActor">操作者</th>
+              <th data-i18n="colAudTarget">目标</th>
+              <th data-i18n="colAudMeta">详情</th>
+            </tr>
+          </thead>
+          <tbody id="auditTbody"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="auditEmpty" hidden data-i18n="audEmpty">暂无审计记录。</div>
+    </section>
+  </main>
+
+</div>
+
+<!-- Tenant Management Modal -->
+<div class="mask" id="tenantModalMask" role="dialog" aria-modal="true" aria-labelledby="tenantModalTitle">
+  <div class="sheet">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <h3 class="sheet-title" id="tenantModalTitle"></h3>
+    <p class="gate-hint mono" id="tenantModalSub"></p>
+
+    <div class="field">
+      <label data-i18n="tenExtendTitle">快捷延长有效期</label>
+      <div class="btn-row">
+        <button class="btn-sm accent" id="ext7Btn" type="button" data-i18n="tenExtend7">+7 天</button>
+        <button class="btn-sm accent" id="ext30Btn" type="button" data-i18n="tenExtend30">+30 天</button>
+        <button class="btn-sm accent" id="ext365Btn" type="button" data-i18n="tenExtend365">+365 天</button>
+        <button class="btn-sm ok" id="extLifetimeBtn" type="button" data-i18n="tenExtendLifetime">设为永久</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="tenPlanSelect" data-i18n="tenPlanLabel">变更方案</label>
+      <div class="otp-row">
+        <select class="inline-select" id="tenPlanSelect">
+          <option value="trial">trial</option>
+          <option value="pass_30d">pass_30d</option>
+          <option value="pass_90d">pass_90d</option>
+          <option value="pass_365d">pass_365d</option>
+          <option value="lifetime">lifetime</option>
+        </select>
+        <button class="btn btn-primary" id="saveTenPlanBtn" type="button" data-i18n="tenPlanApply">保存方案</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="tenSuspendReason" data-i18n="tenSuspendLabel">暂停原因（暂停时填写）</label>
+      <input class="input" type="text" id="tenSuspendReason" maxlength="120" placeholder="例如：违规内容或人工风控" data-i18n-placeholder="tenSuspendPh">
+    </div>
+    <div class="btn-row">
+      <button class="btn-sm danger" id="toggleSuspendBtn" type="button" data-i18n="tenSuspendBtn">暂停租户</button>
+    </div>
+
+    <div class="sheet-danger-zone">
+      <h4 class="workflow-title" data-i18n="tenRotateKeyTitle">重置房间舞台密钥</h4>
+      <p class="gate-hint" data-i18n="tenRotateKeyHint">生成新的独立舞台密钥，旧密钥立即失效。</p>
+      <button class="btn-sm" id="rotateKeyBtn" type="button" data-i18n="tenRotateKeyBtn">轮换舞台密钥</button>
+      <div class="rotated-key-box" id="rotatedKeyBox" hidden>
+        <span class="workspace-sub" data-i18n="tenRotatedKeyLabel">新舞台密钥（仅显示一次，及时复制保存）</span>
+        <div class="url-box mono" id="rotatedKeyVal"></div>
+        <button class="btn-sm ok-solid" id="copyRotatedKeyBtn" type="button" data-i18n="tenCopyKeyBtn">复制密钥</button>
+      </div>
+    </div>
+
+    <div class="sheet-danger-zone">
+      <button class="btn btn-ghost full-width" id="closeTenantModalBtn" type="button" data-i18n="btnDone">完成</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/i18n.js"></script>
+<script src="/i18n-platform.js"></script>
+<script src="/platform.js"></script>
+</body>
+</html>

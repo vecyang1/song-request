@@ -4,6 +4,16 @@
   var $ = function (id) { return document.getElementById(id); };
   var I18N = window.SR_I18N;
   var THEME = window.SR_THEME;
+  var ROOM = window.SR_ROOM || {
+    slug: '',
+    isDefault: true,
+    api: function (p) { return '/api' + (p.charAt(0) === '/' ? p : '/' + p); },
+    tipUrl: '/tip.png',
+  };
+
+  function analytics() {
+    return window.SR_ANALYTICS || null;
+  }
 
   function clientId() {
     var key = 'sr_client_id';
@@ -35,6 +45,7 @@
 
   var state = {
     accepting: true,
+    rentalStatus: 'active',
     nowPlaying: null,
     queue: [],
     waitingCount: 0,
@@ -45,7 +56,8 @@
     mine: [],
     hasTip: false,
     tipUpdatedAt: null,
-    settings: { stageName: '', tipPrompt: '', maxPerUser: 3, fairQueue: true, defaultTheme: 'light' },
+    tipLinks: [],
+    settings: { stageName: '', tipPrompt: '', tipLinks: [], maxPerUser: 3, fairQueue: true, defaultTheme: 'light' },
   };
   var activeAudTab = 'catalog';
   var keyword = '';
@@ -53,6 +65,9 @@
   var pendingSong = null;
   var connected = true;
   var lastTipKey = '';
+  var roomViewTracked = false;
+  var tipCardObserved = false;
+  var tipCardTracked = false;
 
   var toastTimer = null;
   function toast(msg, isErr) {
@@ -111,8 +126,37 @@
     return svg;
   }
 
+  function svgExternalIcon() {
+    var svg = svgEl('svg', {
+      class: 'icon icon-sm',
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    });
+    svg.appendChild(svgEl('path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }));
+    svg.appendChild(svgEl('polyline', { points: '15 3 21 3 21 9' }));
+    svg.appendChild(svgEl('line', { x1: '10', y1: '14', x2: '21', y2: '3' }));
+    return svg;
+  }
+
   function maxCap() {
     return (state.settings && state.settings.maxPerUser) || state.maxPerUser || 3;
+  }
+
+  function getTipLinks() {
+    if (Array.isArray(state.tipLinks) && state.tipLinks.length) return state.tipLinks;
+    if (state.settings && Array.isArray(state.settings.tipLinks) && state.settings.tipLinks.length) {
+      return state.settings.tipLinks;
+    }
+    return [];
+  }
+
+  function hasAnyTip() {
+    return Boolean(state.hasTip) || getTipLinks().length > 0;
   }
 
   function renderThemeToggle() {
@@ -138,7 +182,8 @@
     return null;
   }
 
-  function switchAudTab(name) {
+  function switchAudTab(name, syncUrl) {
+    if (name !== 'catalog' && name !== 'queue' && name !== 'mine') name = 'catalog';
     activeAudTab = name;
     var tabs = document.querySelectorAll('#audTabs .tab');
     for (var i = 0; i < tabs.length; i++) {
@@ -149,7 +194,36 @@
     $('audTabCatalog').hidden = name !== 'catalog';
     $('audTabQueue').hidden = name !== 'queue';
     $('audTabMine').hidden = name !== 'mine';
+    if (syncUrl !== false) {
+      try {
+        var u = new URL(window.location.href);
+        if (name === 'catalog') u.searchParams.delete('tab');
+        else u.searchParams.set('tab', name);
+        var nextUrl = u.pathname + u.search + u.hash;
+        var curUrl = window.location.pathname + window.location.search + window.location.hash;
+        if (nextUrl !== curUrl) {
+          window.history.pushState(window.history.state, '', nextUrl);
+        }
+      } catch (_) {}
+    }
     renderBackTop();
+  }
+
+  function renderStatusBanner() {
+    var banner = $('roomStatusBanner');
+    if (!banner) return;
+    if (state.rentalStatus === 'suspended') {
+      banner.hidden = false;
+      banner.className = 'status-banner danger';
+      banner.textContent = I18N.t('bannerSuspendedAudience');
+    } else if (state.rentalStatus === 'expired') {
+      banner.hidden = false;
+      banner.className = 'status-banner warn';
+      banner.textContent = I18N.t('bannerExpiredAudience');
+    } else {
+      banner.hidden = true;
+      banner.textContent = '';
+    }
   }
 
   function renderStageOverrides() {
@@ -225,7 +299,7 @@
     badge.hidden = !!np;
     if (!np) {
       badge.textContent = I18N.t(state.accepting ? 'openBadge' : 'closedBadge');
-      badge.className = 'pill ' + (state.accepting ? 'pill-ok' : 'pill-closed');
+      badge.className = 'status-tag ' + (state.accepting ? 'tag-ok' : 'tag-closed');
     }
 
     $('nowEq').hidden = !np;
@@ -288,7 +362,7 @@
 
   function withdrawRequest(item, btn) {
     if (btn) btn.disabled = true;
-    fetch('/api/request/' + encodeURIComponent(item.id), {
+    fetch(ROOM.api('/request/' + encodeURIComponent(item.id)), {
       method: 'DELETE',
       headers: { 'X-Client-Id': CID },
     }).then(function (r) {
@@ -334,7 +408,9 @@
       if (np.artist) parts.push(np.artist);
       if (np.requester || np.nickname) parts.push(I18N.t('requestedBy', { name: np.requester || np.nickname }));
       if (np.note || np.message) parts.push(np.note || np.message);
-      card.appendChild(el('div', 'item-sub', parts.join(' · ')));
+      var subNode = el('div', 'item-sub', parts.join(' · '));
+      subNode.setAttribute('data-clarity-mask', 'true');
+      card.appendChild(subNode);
       nowBox.appendChild(card);
     } else if (qList.length > 0) {
       var ready = el('div', 'stage-ready-card tabular');
@@ -379,7 +455,9 @@
       if (q.artist) sub.push(q.artist);
       if (q.requester || q.nickname) sub.push(q.requester || q.nickname);
       if (q.note || q.message) sub.push(q.note || q.message);
-      body.appendChild(el('div', 'item-sub', sub.join(' · ')));
+      var subEl = el('div', 'item-sub', sub.join(' · '));
+      subEl.setAttribute('data-clarity-mask', 'true');
+      body.appendChild(subEl);
       row.appendChild(body);
 
       if (isMine) {
@@ -463,13 +541,13 @@
       chip.addEventListener('click', function () {
         activeTag = rawTag;
         renderChips();
-        renderSongs();
+        renderSongs(true);
       });
       box.appendChild(chip);
     });
   }
 
-  function renderSongs() {
+  function renderSongs(fromUserFilter) {
     var box = $('songs');
     box.textContent = '';
     var kw = keyword.trim().toLowerCase();
@@ -481,6 +559,11 @@
              (s.artist || '').toLowerCase().indexOf(kw) !== -1 ||
              I18N.tagLabel(s.tag || '').toLowerCase().indexOf(kw) !== -1;
     });
+
+    if (fromUserFilter && analytics() && typeof analytics().trackSearch === 'function') {
+      var fMode = kw && activeTag !== '__ALL__' ? 'both' : (kw ? 'text' : 'tag_chip');
+      analytics().trackSearch(kw.length, shown.length, fMode);
+    }
 
     var isFiltered = !!kw || activeTag !== '__ALL__';
     $('songCount').textContent = isFiltered
@@ -558,32 +641,99 @@
     });
   }
 
+  function renderTipLinksInto(container, links, surfaceName) {
+    container.textContent = '';
+    if (!links.length) {
+      container.hidden = true;
+      return;
+    }
+    container.hidden = false;
+    links.forEach(function (lk) {
+      var a = document.createElement('a');
+      a.className = 'tip-link-pill';
+      a.href = lk.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.appendChild(el('span', '', lk.label || I18N.t('tipOpenLink')));
+      a.appendChild(svgExternalIcon());
+      a.addEventListener('click', function () {
+        if (analytics() && typeof analytics().track === 'function') {
+          analytics().track('tip_open', { cta_surface: surfaceName || 'tip_qr_press' });
+        }
+      });
+      container.appendChild(a);
+    });
+  }
+
+  function observeTipCardOnce() {
+    if (tipCardObserved || !('IntersectionObserver' in window)) return;
+    var card = $('tipCard');
+    if (!card) return;
+    tipCardObserved = true;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting && !tipCardTracked && !card.hidden) {
+          tipCardTracked = true;
+          if (analytics() && typeof analytics().track === 'function') {
+            analytics().track('tip_open', { cta_surface: 'catalog_tip_card' });
+          }
+          io.disconnect();
+        }
+      });
+    }, { threshold: 0.5 });
+    io.observe(card);
+  }
+
   function renderTip() {
     var card = $('tipCard');
+    var qrBlock = $('tipQrBlock');
     var frame = $('tipImgFrame');
-    if (!state.hasTip) {
+    var linksRow = $('tipLinksRow');
+    var links = getTipLinks();
+
+    if (!state.hasTip && !links.length) {
       card.hidden = true;
+      qrBlock.hidden = true;
       frame.textContent = '';
+      linksRow.textContent = '';
+      linksRow.hidden = true;
       lastTipKey = '';
       return;
     }
-    var key = String(state.tipUpdatedAt || '1');
-    if (key !== lastTipKey) {
-      lastTipKey = key;
+
+    if (state.hasTip) {
+      var key = String(state.tipUpdatedAt || '1');
+      if (key !== lastTipKey) {
+        lastTipKey = key;
+        frame.textContent = '';
+        var img = document.createElement('img');
+        img.className = 'tip-img';
+        img.alt = (state.settings && state.settings.tipPrompt) || I18N.t('tipTitle');
+        img.src = ROOM.tipUrl + '?v=' + encodeURIComponent(key);
+        img.addEventListener('error', function () { qrBlock.hidden = true; });
+        img.addEventListener('click', function () {
+          if (analytics() && typeof analytics().track === 'function') {
+            analytics().track('tip_open', { cta_surface: 'tip_qr_press' });
+          }
+        });
+        frame.appendChild(img);
+      }
+      qrBlock.hidden = false;
+    } else {
+      qrBlock.hidden = true;
       frame.textContent = '';
-      var img = document.createElement('img');
-      img.className = 'tip-img';
-      img.alt = (state.settings && state.settings.tipPrompt) || I18N.t('tipTitle');
-      img.src = '/tip.png?v=' + encodeURIComponent(key);
-      img.addEventListener('error', function () { card.hidden = true; });
-      frame.appendChild(img);
+      lastTipKey = '';
     }
+
+    renderTipLinksInto(linksRow, links, 'catalog_tip_card');
     card.hidden = false;
+    observeTipCardOnce();
   }
 
   function renderAll() {
     I18N.applyDom('audience');
     renderThemeToggle();
+    renderStatusBanner();
     renderStageOverrides();
     renderConn();
     renderTabBadges();
@@ -591,7 +741,7 @@
     renderPublicQueue();
     renderMineTab();
     renderChips();
-    renderSongs();
+    renderSongs(false);
     renderTip();
     renderBackTop();
     if (pendingSong) {
@@ -600,6 +750,14 @@
   }
 
   function openSheet(song) {
+    if (state.rentalStatus === 'expired') {
+      toast(I18N.t('bannerExpiredAudience'), true);
+      return;
+    }
+    if (state.rentalStatus === 'suspended') {
+      toast(I18N.t('bannerSuspendedAudience'), true);
+      return;
+    }
     if (!state.accepting) {
       toast(I18N.t('toastPaused'), true);
       return;
@@ -620,13 +778,25 @@
     $('sheetStepTip').hidden = false;
     $('postReqTitle').textContent = I18N.t('postReqTipTitle', { n: position });
     $('postReqTipPrompt').textContent = (state.settings && state.settings.tipPrompt) || I18N.t('tipTitle');
+
+    var qrWrap = $('postReqTipQrWrap');
     var frame = $('postReqTipFrame');
     frame.textContent = '';
-    var img = document.createElement('img');
-    img.className = 'tip-img';
-    img.alt = $('postReqTipPrompt').textContent;
-    img.src = '/tip.png?v=' + encodeURIComponent(String(state.tipUpdatedAt || '1'));
-    frame.appendChild(img);
+    if (state.hasTip) {
+      qrWrap.hidden = false;
+      var img = document.createElement('img');
+      img.className = 'tip-img';
+      img.alt = $('postReqTipPrompt').textContent;
+      img.src = ROOM.tipUrl + '?v=' + encodeURIComponent(String(state.tipUpdatedAt || '1'));
+      frame.appendChild(img);
+    } else {
+      qrWrap.hidden = true;
+    }
+
+    renderTipLinksInto($('postReqTipLinks'), getTipLinks(), 'post_request_modal');
+    if (analytics() && typeof analytics().track === 'function') {
+      analytics().track('tip_open', { cta_surface: 'post_request_modal' });
+    }
   }
 
   function closeSheet() {
@@ -653,7 +823,7 @@
     if (!title) { toast(I18N.t('toastTitleRequired'), true); return; }
     var btn = $('wishSubmitBtn');
     btn.disabled = true;
-    fetch('/api/wishlist', {
+    fetch(ROOM.api('/wishlist'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Client-Id': CID },
       body: JSON.stringify({
@@ -661,6 +831,8 @@
         artist: $('wishArtist').value.trim(),
         note: $('wishNote').value.trim(),
         requester: savedNick(),
+        locale: I18N.getLang(),
+        gaClientState: window.__srGtmState || 'pending',
       }),
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, data: d }; });
@@ -688,10 +860,17 @@
     btn.disabled = true;
     btn.textContent = I18N.t('submitting');
 
-    fetch('/api/request', {
+    fetch(ROOM.api('/request'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Client-Id': CID },
-      body: JSON.stringify({ songId: song.id, nickname: nick, message: msg, clientId: CID }),
+      body: JSON.stringify({
+        songId: song.id,
+        nickname: nick,
+        message: msg,
+        clientId: CID,
+        locale: I18N.getLang(),
+        gaClientState: window.__srGtmState || 'pending',
+      }),
     }).then(function (r) {
       return r.json().then(function (d) { return { ok: r.ok, data: d }; });
     }).then(function (res) {
@@ -699,7 +878,7 @@
         toast(I18N.errMessage(res.data, 'toastRequestFailed'), true);
         return;
       }
-      if (state.hasTip) {
+      if (hasAnyTip()) {
         showPostRequestTip(res.data.position);
       } else {
         closeSheet();
@@ -715,15 +894,37 @@
 
   function applyState(next) {
     state = next;
+    renderStatusBanner();
     renderStageOverrides();
     renderTabBadges();
     renderLiveStrip();
     renderPublicQueue();
     renderMineTab();
     renderChips();
-    renderSongs();
+    renderSongs(false);
     renderTip();
     renderBackTop();
+
+    if (!roomViewTracked) {
+      roomViewTracked = true;
+      if (analytics() && typeof analytics().track === 'function') {
+        analytics().track('room_view', {
+          room_accepting: Boolean(state.accepting),
+          ui_locale: I18N.getLang(),
+        });
+      }
+    }
+  }
+
+  function syncTabFromUrl() {
+    try {
+      var tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab === 'queue' || tab === 'mine' || tab === 'catalog') {
+        switchAudTab(tab, false);
+      } else {
+        switchAudTab('catalog', false);
+      }
+    } catch (_) {}
   }
 
   I18N.bindSwitcher(function () { renderAll(); });
@@ -734,8 +935,11 @@
   I18N.applyDom('audience');
   renderThemeToggle();
   renderStageOverrides();
+  syncTabFromUrl();
 
-  var es = new EventSource('/api/events?clientId=' + encodeURIComponent(CID));
+  window.addEventListener('popstate', syncTabFromUrl);
+
+  var es = new EventSource(ROOM.api('/events') + '?clientId=' + encodeURIComponent(CID));
   es.onmessage = function (e) {
     connected = true;
     renderConn();
@@ -754,7 +958,7 @@
 
   $('q').addEventListener('input', function (e) {
     keyword = e.target.value;
-    renderSongs();
+    renderSongs(true);
   });
   $('noResultWishBtn').addEventListener('click', function () { openWishSheet(keyword.trim()); });
   $('openWishBtn').addEventListener('click', function () { openWishSheet(keyword.trim()); });
@@ -770,6 +974,16 @@
     var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   });
+
+  var footCreate = $('footCreateLink');
+  if (footCreate) {
+    footCreate.addEventListener('click', function () {
+      if (analytics() && typeof analytics().trackFlywheel === 'function') {
+        analytics().trackFlywheel('room_footer', window.location.host);
+      }
+    });
+  }
+
   window.addEventListener('scroll', renderBackTop, { passive: true });
   renderBackTop();
 
