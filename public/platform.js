@@ -99,8 +99,8 @@
     var isDark = THEME.get() === 'dark';
     var sun = $('themeIconSun');
     var moon = $('themeIconMoon');
-    if (sun) sun.hidden = !isDark;
-    if (moon) moon.hidden = isDark;
+    if (sun) sun.toggleAttribute('hidden', !isDark);
+    if (moon) moon.toggleAttribute('hidden', isDark);
     var btn = $('themeBtn');
     if (btn) btn.setAttribute('aria-label', tr(isDark ? 'themeToggleLight' : 'themeToggleDark'));
   }
@@ -127,9 +127,18 @@
     return formatDate(d.getTime()) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
-  function statusPill(st) {
+  function makeStatusMark(tone, label) {
+    var wrap = el('span', 'status-mark is-' + tone);
+    var dot = el('span', 'status-dot is-' + tone);
+    dot.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(dot);
+    wrap.appendChild(el('span', '', label));
+    return wrap;
+  }
+
+  function statusMark(st) {
     var s = String(st || 'trial').toLowerCase();
-    var cls = s === 'active' ? 'pill pill-ok' : (s === 'trial' || s === 'grace') ? 'pill pill-accent' : 'pill pill-closed';
+    var tone = s === 'active' ? 'ok' : (s === 'trial' || s === 'grace') ? 'accent' : 'closed';
     var key = s === 'active'
       ? 'statusActive'
       : s === 'trial'
@@ -139,7 +148,7 @@
           : s === 'suspended'
             ? 'statusSuspended'
             : 'statusExpired';
-    return el('span', cls, tr(key));
+    return makeStatusMark(tone, tr(key));
   }
 
   function readUrlState() {
@@ -150,7 +159,7 @@
     tenantStatusFilter = params.get('status') || '';
     var searchInp = $('tenantSearchInput');
     if (searchInp && searchInp.value !== tenantQuery) searchInp.value = tenantQuery;
-    syncTenantStatusChips();
+    syncTenantStatusFilters();
   }
 
   function syncUrl(push) {
@@ -172,11 +181,11 @@
     } catch (_) {}
   }
 
-  function syncTenantStatusChips() {
-    var chips = document.querySelectorAll('#tenantStatusFilter .seg-btn');
-    for (var i = 0; i < chips.length; i++) {
-      var act = (chips[i].getAttribute('data-status') || '') === tenantStatusFilter;
-      chips[i].classList.toggle('active', act);
+  function syncTenantStatusFilters() {
+    var btns = document.querySelectorAll('#tenantStatusFilter .seg-btn');
+    for (var i = 0; i < btns.length; i++) {
+      var act = (btns[i].getAttribute('data-status') || '') === tenantStatusFilter;
+      btns[i].classList.toggle('active', act);
     }
   }
 
@@ -348,7 +357,7 @@
 
         var stTd = document.createElement('td');
         var stWrap = el('div', 'row-acts-compact');
-        stWrap.appendChild(statusPill(ten.status));
+        stWrap.appendChild(statusMark(ten.status));
         stWrap.appendChild(el('span', 'cell-muted mono', ten.planId));
         stTd.appendChild(stWrap);
         trRow.appendChild(stTd);
@@ -477,22 +486,22 @@
 
         var stateTd = document.createElement('td');
         var stKey = 'codeStateActive';
-        var stCls = 'pill pill-ok';
+        var tone = 'ok';
         var canRevoke = true;
         if (rev) {
           stKey = 'codeStateRevoked';
-          stCls = 'pill pill-closed';
+          tone = 'closed';
           canRevoke = false;
         } else if (used >= maxU) {
           stKey = 'codeStateDepleted';
-          stCls = 'pill';
+          tone = 'muted';
           canRevoke = false;
         } else if (exp && (exp < 1e12 ? exp * 1000 : exp) < now) {
           stKey = 'codeStateExpired';
-          stCls = 'pill pill-closed';
+          tone = 'closed';
           canRevoke = false;
         }
-        stateTd.appendChild(el('span', stCls, tr(stKey)));
+        stateTd.appendChild(makeStatusMark(tone, tr(stKey)));
         row.appendChild(stateTd);
 
         var actTd = document.createElement('td');
@@ -624,9 +633,9 @@
         row.appendChild(el('td', 'tabular', String(act.score !== undefined ? act.score : (act.riskScore || 0))));
         var stateTd = document.createElement('td');
         var st = String(act.state || act.action || 'allow').toLowerCase();
-        var stCls = st === 'suspend' || st === 'suspended' ? 'pill pill-closed' : st === 'throttle' || st === 'throttled' ? 'pill pill-accent' : 'pill pill-ok';
+        var tone = st.indexOf('suspend') !== -1 ? 'closed' : st.indexOf('throttle') !== -1 ? 'accent' : 'ok';
         var stKey = st.indexOf('suspend') !== -1 ? 'secStateSuspend' : st.indexOf('throttle') !== -1 ? 'secStateThrottle' : 'secStateAllow';
-        stateTd.appendChild(el('span', stCls, tr(stKey)));
+        stateTd.appendChild(makeStatusMark(tone, tr(stKey)));
         row.appendChild(stateTd);
         row.appendChild(el('td', 'cell-muted', act.lastSignal || act.reason || '—'));
         row.appendChild(el('td', 'tabular cell-muted', formatDateTime(act.updatedAt || act.lastSeenAt)));
@@ -719,7 +728,7 @@
       var row = document.createElement('tr');
       row.appendChild(el('td', 'tabular cell-muted', formatDateTime(ev.createdAt || ev.created_at)));
       var actTd = document.createElement('td');
-      actTd.appendChild(el('span', 'pill', ev.action || '—'));
+      actTd.appendChild(el('span', 'action-tag mono', ev.action || '—'));
       row.appendChild(actTd);
       row.appendChild(el('td', 'cell-mono cell-muted', ev.actorEmail || ev.actorUserId || ev.actor_user_id || 'system'));
       var tgt = [ev.targetType || ev.target_type, ev.targetId || ev.target_id || ev.tenantId || ev.tenant_id].filter(Boolean).join(':');
@@ -872,16 +881,16 @@
     }, 250);
   });
 
-  var stChips = document.querySelectorAll('#tenantStatusFilter .seg-btn');
-  for (var c = 0; c < stChips.length; c++) {
-    (function (chip) {
-      chip.addEventListener('click', function () {
-        tenantStatusFilter = chip.getAttribute('data-status') || '';
-        syncTenantStatusChips();
+  var stBtns = document.querySelectorAll('#tenantStatusFilter .seg-btn');
+  for (var c = 0; c < stBtns.length; c++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        tenantStatusFilter = btn.getAttribute('data-status') || '';
+        syncTenantStatusFilters();
         syncUrl(true);
         loadTenants();
       });
-    })(stChips[c]);
+    })(stBtns[c]);
   }
 
   // Tenant modal actions

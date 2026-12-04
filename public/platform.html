@@ -21,8 +21,8 @@
       <h1 class="brand-title" data-i18n="platBrand">平台管理台</h1>
     </a>
 
-    <div class="top-actions">
-      <a class="topbar-nav-link" href="/app" data-i18n="platLinkWorkspace">我的工作台</a>
+    <div class="top-actions portal-top-actions">
+      <a class="topbar-nav-link" href="/app" data-i18n="platLinkWorkspace">工作台</a>
       <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
         <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="4"></circle>
@@ -45,13 +45,13 @@
   </header>
 
   <!-- Dedicated Platform Admin Login Gate -->
-  <section class="card gate-card" id="platformGate" hidden>
-    <h2 class="sheet-title" data-i18n="platGateTitle">管理员身份验证</h2>
-    <p class="gate-hint" data-i18n="platGateHint">输入平台管理密钥，或使用平台所有者账号登录。</p>
+  <section class="card portal-surface-card gate-card" id="platformGate" hidden>
+    <h2 class="sheet-title" data-i18n="platGateTitle">管理员验证</h2>
+    <p class="gate-hint" data-i18n="platGateHint">输入管理密钥，或使用平台所有者账号登录。</p>
     <div class="auth-status-banner is-error" id="platGateErr" role="alert" hidden></div>
     <form id="platLoginForm" novalidate>
       <div class="field">
-        <label for="platKeyInput" data-i18n="platKeyLabel">平台管理密钥</label>
+        <label for="platKeyInput" data-i18n="platKeyLabel">管理密钥</label>
         <input class="input" type="password" id="platKeyInput" name="key" autocomplete="current-password" placeholder="输入管理密钥" data-i18n-placeholder="platKeyPh" required>
       </div>
       <button class="btn btn-primary full-width" id="platKeySubmit" type="submit" data-i18n="platKeySubmit">验证并进入</button>
@@ -63,7 +63,7 @@
 
   <!-- Authenticated Super-Admin Workspace -->
   <main id="platformApp" hidden>
-    <nav class="tabs tabs-5" id="platTabs" role="tablist">
+    <nav class="nav-tabs-underline tabs-5" id="platTabs" role="tablist">
       <button class="tab active" type="button" role="tab" data-tab="overview" aria-selected="true" data-i18n="platTabOverview">总览</button>
       <button class="tab" type="button" role="tab" data-tab="tenants" aria-selected="false" data-i18n="platTabTenants">租户</button>
       <button class="tab" type="button" role="tab" data-tab="codes" aria-selected="false" data-i18n="platTabCodes">激活码</button>
@@ -76,14 +76,14 @@
       <div class="workspace-head">
         <div>
           <h2 class="workspace-title" data-i18n="ovTitle">平台运行概览</h2>
-          <p class="workspace-sub" data-i18n="ovSub">实时租户状态、在线连接、存储占用与近期互动量。</p>
+          <p class="workspace-sub" data-i18n="ovSub">租户状态、实时连接、存储占用与近期互动</p>
         </div>
         <button class="btn-sm" id="refreshOverviewBtn" type="button" data-i18n="platRefresh">刷新</button>
       </div>
 
       <div class="kpi-grid" id="overviewKpis"></div>
 
-      <section class="card">
+      <section class="card portal-surface-card">
         <h3 class="workspace-title" data-i18n="ovDistTitle">租户状态分布</h3>
         <div class="status-bar-list" id="overviewStatusBars"></div>
       </section>
@@ -106,7 +106,7 @@
         </div>
         <div class="seg-filter" id="tenantStatusFilter" role="tablist">
           <button class="seg-btn active" type="button" data-status="" data-i18n="tenFilterAll">全部</button>
-          <button class="seg-btn" type="button" data-status="active" data-i18n="statusActive">正常生效</button>
+          <button class="seg-btn" type="button" data-status="active" data-i18n="statusActive">生效中</button>
           <button class="seg-btn" type="button" data-status="trial" data-i18n="statusTrial">试用中</button>
           <button class="seg-btn" type="button" data-status="grace" data-i18n="statusGrace">宽限期</button>
           <button class="seg-btn" type="button" data-status="expired" data-i18n="statusExpired">已到期</button>
@@ -135,14 +135,14 @@
     <!-- Tab 3: Redeem Codes -->
     <section id="tab-codes" hidden>
       <div class="billing-stack">
-        <section class="card">
+        <section class="card portal-surface-card">
           <h2 class="workspace-title" data-i18n="codeGenTitle">批量生成激活码</h2>
-          <p class="workspace-sub" data-i18n="codeGenSub">明文仅在生成瞬间展示一次，数据库仅保留哈希摘要。</p>
+          <p class="workspace-sub" data-i18n="codeGenSub">明文仅在生成时展示一次，系统仅保存哈希摘要。</p>
 
           <form id="codeGenForm" novalidate>
             <div class="code-gen-grid">
               <div class="field">
-                <label for="codeCountInput" data-i18n="codeCountLabel">生成数量，1 至 100</label>
+                <label for="codeCountInput" data-i18n="codeCountLabel">数量（1 至 100）</label>
                 <input class="input tabular" type="number" id="codeCountInput" inputmode="numeric" min="1" max="100" value="5" required>
               </div>
               <div class="field">
@@ -159,7 +159,7 @@
                 <input class="input tabular" type="number" id="codeDaysInput" inputmode="numeric" min="0" max="3650" value="30" required>
               </div>
               <div class="field">
-                <label for="codeMaxUsesInput" data-i18n="codeMaxUsesLabel">单码可用次数</label>
+                <label for="codeMaxUsesInput" data-i18n="codeMaxUsesLabel">单码次数</label>
                 <input class="input tabular" type="number" id="codeMaxUsesInput" inputmode="numeric" min="1" max="1000" value="1" required>
               </div>
               <div class="field">
@@ -175,7 +175,7 @@
           </form>
 
           <div class="generated-codes-panel" id="generatedCodesPanel" hidden>
-            <strong data-i18n="codeOnceWarn">以下明文激活码仅显示一次，立即复制或导出 CSV 保存。</strong>
+            <strong data-i18n="codeOnceWarn">明文激活码仅显示一次，立即复制或导出 CSV。</strong>
             <pre class="generated-codes-list" id="generatedCodesList"></pre>
             <div class="btn-row">
               <button class="btn-sm ok-solid" id="copyGeneratedCodesBtn" type="button" data-i18n="codeCopyAllBtn">复制全部</button>
@@ -215,7 +215,7 @@
       <div class="workspace-head">
         <div>
           <h2 class="workspace-title" data-i18n="secTitle">安全风控摘要</h2>
-          <p class="workspace-sub" data-i18n="secSub">跨租户探测、异常枚举与自动限流熔断记录。</p>
+          <p class="workspace-sub" data-i18n="secSub">跨租户探测、异常枚举与自动限流熔断记录</p>
         </div>
         <button class="btn-sm" id="refreshSecurityBtn" type="button" data-i18n="platRefresh">刷新</button>
       </div>
@@ -271,7 +271,7 @@
       <div class="workspace-head">
         <div>
           <h2 class="workspace-title" data-i18n="audTitle">审计日志</h2>
-          <p class="workspace-sub" data-i18n="audSub">按时间倒序展示管理员操作、租户创建、兑换与账单事件。</p>
+          <p class="workspace-sub" data-i18n="audSub">管理员操作、租户创建、兑换与账单事件</p>
         </div>
         <button class="btn-sm" id="refreshAuditBtn" type="button" data-i18n="platRefresh">刷新</button>
       </div>
@@ -314,7 +314,7 @@
     <p class="gate-hint mono" id="tenantModalSub"></p>
 
     <div class="field">
-      <label data-i18n="tenExtendTitle">快捷延长有效期</label>
+      <label data-i18n="tenExtendTitle">延长有效期</label>
       <div class="btn-row">
         <button class="btn-sm accent" id="ext7Btn" type="button" data-i18n="tenExtend7">+7 天</button>
         <button class="btn-sm accent" id="ext30Btn" type="button" data-i18n="tenExtend30">+30 天</button>
@@ -333,12 +333,12 @@
           <option value="pass_365d">pass_365d</option>
           <option value="lifetime">lifetime</option>
         </select>
-        <button class="btn btn-primary" id="saveTenPlanBtn" type="button" data-i18n="tenPlanApply">保存方案</button>
+        <button class="btn btn-primary" id="saveTenPlanBtn" type="button" data-i18n="tenPlanApply">保存</button>
       </div>
     </div>
 
     <div class="field">
-      <label for="tenSuspendReason" data-i18n="tenSuspendLabel">暂停原因（暂停时填写）</label>
+      <label for="tenSuspendReason" data-i18n="tenSuspendLabel">暂停原因</label>
       <input class="input" type="text" id="tenSuspendReason" maxlength="120" placeholder="例如：违规内容或人工风控" data-i18n-placeholder="tenSuspendPh">
     </div>
     <div class="btn-row">
@@ -346,11 +346,11 @@
     </div>
 
     <div class="sheet-danger-zone">
-      <h4 class="workflow-title" data-i18n="tenRotateKeyTitle">重置房间舞台密钥</h4>
-      <p class="gate-hint" data-i18n="tenRotateKeyHint">生成新的独立舞台密钥，旧密钥立即失效。</p>
-      <button class="btn-sm" id="rotateKeyBtn" type="button" data-i18n="tenRotateKeyBtn">轮换舞台密钥</button>
+      <h4 class="sheet-sub-title" data-i18n="tenRotateKeyTitle">重置舞台密钥</h4>
+      <p class="gate-hint" data-i18n="tenRotateKeyHint">生成新密钥后，旧密钥立即失效。</p>
+      <button class="btn-sm" id="rotateKeyBtn" type="button" data-i18n="tenRotateKeyBtn">轮换密钥</button>
       <div class="rotated-key-box" id="rotatedKeyBox" hidden>
-        <span class="workspace-sub" data-i18n="tenRotatedKeyLabel">新舞台密钥（仅显示一次，及时复制保存）</span>
+        <span class="workspace-sub" data-i18n="tenRotatedKeyLabel">新舞台密钥（仅显示一次，立即保存）</span>
         <div class="url-box mono" id="rotatedKeyVal"></div>
         <button class="btn-sm ok-solid" id="copyRotatedKeyBtn" type="button" data-i18n="tenCopyKeyBtn">复制密钥</button>
       </div>

@@ -12,186 +12,179 @@
 <link rel="stylesheet" href="/landing.css">
 </head>
 <body>
-<div class="wrap wrap-landing">
 
-  <header class="topbar landing-topbar">
-    <a class="brand brand-link" href="/start">
-      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 18V5l12-2v13"></path>
-        <circle cx="6" cy="18" r="3"></circle>
-        <circle cx="18" cy="16" r="3"></circle>
-      </svg>
-      <span class="brand-title" data-i18n="startBrand">现场点歌台</span>
-    </a>
+<section class="editorial-hero">
+  <header class="editorial-nav" id="editorialNav">
+    <div class="editorial-nav-inner">
+      <a class="brand brand-link editorial-brand" href="/start">
+        <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18V5l12-2v13"></path>
+          <circle cx="6" cy="18" r="3"></circle>
+          <circle cx="18" cy="16" r="3"></circle>
+        </svg>
+        <span class="brand-title editorial-brand-title" data-i18n="startBrand">现场点歌台</span>
+      </a>
 
-    <div class="top-actions">
-      <nav class="landing-nav" aria-label="Primary">
-        <a class="nav-link" href="#features" data-i18n="navFeatures">核心功能</a>
-        <a class="nav-link" href="#pricing" data-i18n="navPricing">方案定价</a>
-        <a class="nav-link" href="/login" data-i18n="navSignIn">登录</a>
-      </nav>
-      <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
-        <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2"></path><path d="M12 20v2"></path>
-          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
-          <path d="M2 12h2"></path><path d="M20 12h2"></path>
-          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
-        </svg>
-        <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
-        </svg>
-      </button>
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
-        <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
-        <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+      <div class="top-actions editorial-top-actions">
+        <nav class="landing-nav" aria-label="Primary">
+          <a class="editorial-nav-link" href="#features" data-i18n="navFeatures">功能</a>
+          <a class="editorial-nav-link" href="#pricing" data-i18n="navPricing">定价</a>
+          <a class="editorial-nav-link" href="/login" data-i18n="navSignIn">登录</a>
+        </nav>
+        <button class="icon-btn editorial-icon-btn" id="themeBtn" type="button" aria-label="Theme">
+          <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path><path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path><path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+          <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+        <div class="lang-switch editorial-lang-switch" role="group" aria-label="Language">
+          <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
+          <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+          <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+        </div>
       </div>
     </div>
   </header>
 
-  <main>
-    <section class="hero-shell">
-      <p class="hero-eyebrow" data-i18n="heroEyebrow">专为街头弹唱、Livehouse 与驻唱歌手打造</p>
-      <h1 class="hero-headline" data-i18n="heroHeadline">扫码点歌、舞台看谱与演出复盘，一套搞定</h1>
-      <p class="hero-sub" data-i18n="heroSub">观众在微信或手机浏览器扫码即点，免下载应用；歌手手机与平板自带私密和弦提词、吉他谱翻页与真实演出数据，支持国内与海外现场稳定运行。</p>
-      <div class="hero-cta-row">
-        <a class="btn btn-primary" id="heroStartCta" href="/register" data-i18n="heroCtaPrimary">免费创建点歌台</a>
-        <a class="btn btn-ghost" id="heroLoginCta" href="/login" data-i18n="heroCtaSecondary">登录管理台</a>
-      </div>
-      <p class="hero-meta-note" data-i18n="heroMetaNote">注册即享 14 天全功能试用，无需绑卡，歌单与乐谱随时可导出。</p>
-    </section>
+  <img class="editorial-hero-img" src="/assets/hero-stage.webp" alt="" width="1280" height="720" fetchpriority="high">
+  <div class="editorial-hero-scrim" aria-hidden="true"></div>
+  <div class="editorial-hero-body">
+    <h1 class="editorial-hero-title" data-i18n="heroHeadline">现场点歌，一码开唱</h1>
+    <p class="editorial-hero-sub" data-i18n="heroSub">观众免装应用扫码点歌，歌手自带私密和弦提词、双轨打赏与演出复盘。</p>
+    <div class="editorial-hero-actions">
+      <a class="btn btn-primary editorial-hero-cta" id="heroStartCta" href="/register" data-i18n="heroCtaPrimary">免费开启 14 天</a>
+      <a class="editorial-demo-link" id="heroDemoLink" href="/">
+        <span data-i18n="heroCtaDemo">看现场示例</span>
+        <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </a>
+    </div>
+  </div>
+</section>
 
-    <section class="workflow-rail" aria-label="Workflow">
-      <article class="workflow-step">
-        <span class="workflow-num tabular" aria-hidden="true">01</span>
-        <div>
-          <h2 class="workflow-title" data-i18n="step1Title">创建专属房间</h2>
-          <p class="workflow-desc" data-i18n="step1Desc">选定专属链接与起步曲库，生成高清点歌二维码即可开唱。</p>
+<main class="editorial-main">
+  <section class="editorial-section" id="features">
+    <h2 class="editorial-section-title" data-i18n="featuresTitle">为真实演出现场而做</h2>
+
+    <div class="story-stack">
+      <article class="story-row">
+        <div class="story-media">
+          <img class="story-img" src="/assets/feature-crowd.webp" alt="" width="800" height="600" decoding="async">
+        </div>
+        <div class="story-copy">
+          <h3 class="story-title" data-i18n="feat1Title">扫码即点，排队公平轮转</h3>
+          <p class="story-desc" data-i18n="feat1Desc">微信与浏览器秒开，自动交替排位，支持自助撤回与想听收集。</p>
         </div>
       </article>
-      <article class="workflow-step">
-        <span class="workflow-num tabular" aria-hidden="true">02</span>
-        <div>
-          <h2 class="workflow-title" data-i18n="step2Title">公平排队与看谱</h2>
-          <p class="workflow-desc" data-i18n="step2Desc">多人点歌自动公平轮转，控制台私密看歌词和弦与 PDF 吉他谱。</p>
+
+      <article class="story-row is-reverse">
+        <div class="story-media">
+          <img class="story-img" src="/assets/feature-stage.webp" alt="" width="800" height="600" decoding="async">
+        </div>
+        <div class="story-copy">
+          <h3 class="story-title" data-i18n="feat2Title">仅自己可见的和弦提词与吉他谱</h3>
+          <p class="story-desc" data-i18n="feat2Desc">实时升降调、多页吉他谱翻页、自动滚屏与屏幕常亮，阳光夜场都清晰。</p>
         </div>
       </article>
-      <article class="workflow-step">
-        <span class="workflow-num tabular" aria-hidden="true">03</span>
-        <div>
-          <h2 class="workflow-title" data-i18n="step3Title">打赏与演出复盘</h2>
-          <p class="workflow-desc" data-i18n="step3Desc">支持国内收款码与海外打赏链接，每场沉淀热门曲目与想听缺口。</p>
+
+      <article class="story-row">
+        <div class="story-media">
+          <img class="story-img" src="/assets/feature-insights.webp" alt="" width="800" height="600" decoding="async">
+        </div>
+        <div class="story-copy">
+          <h3 class="story-title" data-i18n="feat3Title">海内外打赏与每场演出复盘</h3>
+          <p class="story-desc" data-i18n="feat3Desc">同时配置收款码与海外打赏链接，每场沉淀热门金曲与曲库缺口。</p>
         </div>
       </article>
-    </section>
+    </div>
+  </section>
 
-    <section class="landing-section" id="features">
-      <div class="landing-section-head">
-        <div>
-          <h2 class="landing-section-title" data-i18n="featuresTitle">围绕真实演出现场设计</h2>
-          <p class="landing-section-sub" data-i18n="featuresSub">去掉花哨干扰，让户外阳光下、弱网现场和夜间舞台都清晰顺手。</p>
-        </div>
+  <section class="editorial-section editorial-pricing" id="pricing">
+    <div class="pricing-head">
+      <div>
+        <h2 class="editorial-section-title" data-i18n="pricingTitle">时长通行证</h2>
+        <p class="editorial-section-sub" data-i18n="pricingSub">按需买断可叠加，无自动续费</p>
       </div>
-
-      <div class="feature-grid">
-        <article class="feature-card">
-          <div class="feature-head">
-            <svg class="icon feature-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-              <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-              <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-              <path d="M14 14h3v3h-3z"></path>
-              <path d="M20 14v7h-6"></path>
-            </svg>
-            <h3 class="feature-title" data-i18n="feat1Title">观众免安装扫码与公平排队</h3>
-          </div>
-          <p class="feature-desc" data-i18n="feat1Desc">零外部字体与慢资源，微信和手机 4G 秒开；每人上限可控，自动公平轮转，支持观众自助撤回与提交想听曲目。</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-head">
-            <svg class="icon feature-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
-              <path d="M9 8h6"></path>
-              <path d="M9 12h6"></path>
-            </svg>
-            <h3 class="feature-title" data-i18n="feat2Title">私密舞台看谱与实时移调</h3>
-          </div>
-          <p class="feature-desc" data-i18n="feat2Desc">仅主持人可见的歌词和弦提词器，支持升降调、多页 PDF 与图片吉他谱、夜间柔光与防息屏常亮。</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-head">
-            <svg class="icon feature-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17 8h1a4 4 0 1 1 0 8h-1"></path>
-              <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"></path>
-              <line x1="6" y1="2" x2="6" y2="4"></line>
-              <line x1="10" y1="2" x2="10" y2="4"></line>
-              <line x1="14" y1="2" x2="14" y2="4"></line>
-            </svg>
-            <h3 class="feature-title" data-i18n="feat3Title">海内外双轨打赏收款</h3>
-          </div>
-          <p class="feature-desc" data-i18n="feat3Desc">一个房间同时支持上传国内打赏收款码与海外打赏链接，观众点歌后自然展示。</p>
-        </article>
-
-        <article class="feature-card">
-          <div class="feature-head">
-            <svg class="icon feature-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="20" x2="18" y2="10"></line>
-              <line x1="12" y1="20" x2="12" y2="4"></line>
-              <line x1="6" y1="20" x2="6" y2="14"></line>
-            </svg>
-            <h3 class="feature-title" data-i18n="feat4Title">自带演出数据复盘</h3>
-          </div>
-          <p class="feature-desc" data-i18n="feat4Desc">实时统计扫码入场、独立听众、点歌转化、热门金曲、高峰时段与曲库缺口，国内与海外现场数据一致可靠。</p>
-        </article>
+      <div class="seg-filter" id="currencySwitch" role="tablist" aria-label="Currency">
+        <button class="seg-btn active" type="button" role="tab" data-currency="cny" aria-selected="true" data-i18n="currencyCny">人民币 ¥</button>
+        <button class="seg-btn" type="button" role="tab" data-currency="usd" aria-selected="false" data-i18n="currencyUsd">美元 $</button>
       </div>
-    </section>
+    </div>
 
-    <section class="landing-section" id="pricing">
-      <div class="landing-section-head">
-        <div>
-          <h2 class="landing-section-title" data-i18n="pricingTitle">透明清晰的时长通行证</h2>
-          <p class="landing-section-sub" data-i18n="pricingSub">按需购买可叠加时长，无隐性自动续费；到期后仍可完整导出歌单与乐谱。</p>
-        </div>
-        <div class="seg-filter" id="currencySwitch" role="tablist" aria-label="Currency">
-          <button class="seg-btn active" type="button" role="tab" data-currency="cny" aria-selected="true" data-i18n="currencyCny">人民币 ¥</button>
-          <button class="seg-btn" type="button" role="tab" data-currency="usd" aria-selected="false" data-i18n="currencyUsd">美元 $</button>
-        </div>
-      </div>
+    <div class="plan-grid" id="planGrid" aria-live="polite">
+      <div class="empty plan-loading-card" data-i18n="plansLoading">正在加载方案...</div>
+    </div>
 
-      <div class="plan-grid" id="planGrid" aria-live="polite">
-        <div class="empty plan-loading-card" data-i18n="plansLoading">正在加载方案...</div>
-      </div>
+    <div class="trial-ribbon">
+      <p class="trial-ribbon-text" data-i18n="trialBannerText">新账号自带 14 天全功能免费试用，无需绑卡，曲库与乐谱随时可导出。</p>
+      <a class="trial-ribbon-link" id="trialRibbonCta" href="/register">
+        <span data-i18n="trialBannerCta">免费注册</span>
+        <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </a>
+    </div>
 
-      <div class="payment-strip">
-        <div class="payment-strip-copy">
-          <h3 class="payment-strip-title" data-i18n="paymentTitle">支持国内与海外多种支付方式</h3>
-          <p class="payment-strip-desc" data-i18n="paymentDesc">线上支付支持银行卡、Apple Pay、支付宝与微信支付；国内用户也可直接凭激活码秒级兑换续期。</p>
-        </div>
-        <div class="payment-methods-list">
-          <span class="payment-method-item" data-i18n="payMethodCard">银行卡</span>
-          <span class="payment-method-item" data-i18n="payMethodApplePay">Apple Pay</span>
-          <span class="payment-method-item" data-i18n="payMethodAlipay">支付宝</span>
-          <span class="payment-method-item" data-i18n="payMethodWechat">微信支付</span>
-          <span class="payment-method-item" data-i18n="payMethodCode">激活码兑换</span>
-        </div>
-      </div>
-    </section>
-  </main>
+    <div class="pay-line" aria-label="Supported payment methods">
+      <span class="pay-item">
+        <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+          <line x1="2" y1="10" x2="22" y2="10"></line>
+        </svg>
+        <span data-i18n="payMethodCard">银行卡</span>
+      </span>
+      <span class="pay-sep" aria-hidden="true">·</span>
+      <span class="pay-item">
+        <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="2" width="14" height="20" rx="2"></rect>
+          <line x1="12" y1="18" x2="12.01" y2="18"></line>
+        </svg>
+        <span data-i18n="payMethodApplePay">Apple Pay</span>
+      </span>
+      <span class="pay-sep" aria-hidden="true">·</span>
+      <span class="pay-item">
+        <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M8 12h8"></path>
+          <path d="M12 8v8"></path>
+        </svg>
+        <span data-i18n="payMethodAlipay">支付宝</span>
+      </span>
+      <span class="pay-sep" aria-hidden="true">·</span>
+      <span class="pay-item">
+        <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span data-i18n="payMethodWechat">微信支付</span>
+      </span>
+      <span class="pay-sep" aria-hidden="true">·</span>
+      <span class="pay-item">
+        <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+          <path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path>
+        </svg>
+        <span data-i18n="payMethodCode">激活码兑换</span>
+      </span>
+    </div>
+  </section>
 
   <footer class="landing-footer">
     <span data-i18n="footerCopyright">现场点歌台</span>
     <div class="landing-footer-links">
-      <a class="landing-footer-link" href="/" data-i18n="footerLiveStage">默认现场</a>
-      <a class="landing-footer-link" href="/login" data-i18n="footerLogin">账号登录</a>
+      <a class="landing-footer-link" href="/" data-i18n="footerLiveStage">现场示例</a>
+      <a class="landing-footer-link" href="/login" data-i18n="footerLogin">登录</a>
       <a class="landing-footer-link" href="/register" data-i18n="footerRegister">免费注册</a>
       <a class="landing-footer-link" href="/privacy" data-i18n="footerPrivacy">隐私与偏好</a>
     </div>
   </footer>
-
-</div>
+</main>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

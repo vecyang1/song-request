@@ -32,9 +32,22 @@
     return resolveEffective(stageDefault);
   }
 
-  function apply(theme) {
+  function apply(theme, suppressTransition) {
     var eff = theme === 'dark' ? 'dark' : 'light';
-    global.document.documentElement.setAttribute('data-theme', eff);
+    var root = global.document.documentElement;
+    if (suppressTransition) {
+      root.setAttribute('data-theme-switching', '1');
+    }
+    root.setAttribute('data-theme', eff);
+    if (suppressTransition) {
+      void root.offsetHeight;
+      var clearSwitch = function () { root.removeAttribute('data-theme-switching'); };
+      if (typeof global.requestAnimationFrame === 'function') {
+        global.requestAnimationFrame(clearSwitch);
+      } else {
+        setTimeout(clearSwitch, 0);
+      }
+    }
     for (var i = 0; i < listeners.length; i++) {
       listeners[i](eff);
     }
@@ -44,7 +57,7 @@
   function setOverride(theme) {
     var eff = theme === 'dark' ? 'dark' : 'light';
     try { global.localStorage.setItem(STORAGE_KEY, eff); } catch (_) {}
-    return apply(eff);
+    return apply(eff, true);
   }
 
   function toggle() {

@@ -269,6 +269,10 @@ export function createStaticRoutes(ctx) {
     const extraHeaders = {};
     if (pathname.startsWith('/vendor/')) {
       extraHeaders['Cache-Control'] = 'public, max-age=86400';
+    } else if (pathname.startsWith('/assets/')) {
+      extraHeaders['Cache-Control'] = url.searchParams.has('v')
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=604800';
     } else if (VERSIONED_ASSETS.has(pathname)) {
       extraHeaders['Cache-Control'] = url.searchParams.has('v')
         ? 'public, max-age=31536000, immutable'
