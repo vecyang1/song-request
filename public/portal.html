@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>我的工作台 · 现场点歌台</title>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/portal.css">
+</head>
+<body>
+<div class="wrap wrap-portal">
+
+  <header class="topbar portal-topbar">
+    <a class="brand brand-link" href="/app">
+      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V5l12-2v13"></path>
+        <circle cx="6" cy="18" r="3"></circle>
+        <circle cx="18" cy="16" r="3"></circle>
+      </svg>
+      <h1 class="brand-title" data-i18n="portalBrand">我的工作台</h1>
+    </a>
+
+    <div class="top-actions">
+      <a class="topbar-nav-link" id="platformNavLink" href="/platform" hidden data-i18n="portalLinkPlatform">平台管理</a>
+      <a class="topbar-nav-link" href="/start#pricing" data-i18n="portalLinkPricing">方案说明</a>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
+        <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2"></path><path d="M12 20v2"></path>
+          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+          <path d="M2 12h2"></path><path d="M20 12h2"></path>
+          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+        </svg>
+        <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
+        <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+        <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+      </div>
+      <button class="logout-btn" id="topSignOutBtn" type="button" data-i18n="logoutBtn">退出</button>
+    </div>
+  </header>
+
+  <main id="portalMain" hidden>
+    <nav class="tabs tabs-3" id="portalTabs" role="tablist">
+      <button class="tab active" type="button" role="tab" data-tab="rooms" aria-selected="true">
+        <span data-i18n="portalTabRooms">我的房间</span>
+        <span class="tab-count tabular" id="roomsTabCount" hidden></span>
+      </button>
+      <button class="tab" type="button" role="tab" data-tab="billing" aria-selected="false">
+        <span data-i18n="portalTabBilling">套餐与续费</span>
+      </button>
+      <button class="tab" type="button" role="tab" data-tab="account" aria-selected="false">
+        <span data-i18n="portalTabAccount">账号</span>
+      </button>
+    </nav>
+
+    <!-- Tab 1: Rooms -->
+    <section id="tab-rooms">
+      <div class="workspace-head">
+        <div>
+          <h2 class="workspace-title" data-i18n="portalRoomsTitle">点歌房间</h2>
+          <p class="workspace-sub tabular" id="roomsQuotaSub"></p>
+        </div>
+        <button class="btn btn-primary" id="openCreateRoomBtn" type="button" data-i18n="portalCreateRoomBtn">创建新房间</button>
+      </div>
+
+      <div class="room-grid" id="roomGrid"></div>
+      <div class="empty" id="roomsEmpty" hidden>
+        <strong data-i18n="portalRoomsEmptyTitle">还没有点歌房间</strong>
+        <span data-i18n="portalRoomsEmptyDesc">创建专属链接与起步歌单，1 分钟生成舞台点歌二维码。</span>
+        <button class="btn btn-primary" id="emptyCreateRoomBtn" type="button" data-i18n="portalRoomsEmptyCta">创建第一个房间</button>
+      </div>
+    </section>
+
+    <!-- Tab 2: Billing & Renewal -->
+    <section id="tab-billing" hidden>
+      <div class="billing-stack">
+        <div class="auth-status-banner is-ok" id="checkoutReturnBanner" hidden data-i18n="checkoutReturnBanner">支付已提交，系统正在同步订单状态，片刻后自动刷新。</div>
+
+        <div class="wechat-banner" id="wechatNoticeBanner" hidden>
+          <div class="wechat-banner-copy">
+            <h3 class="wechat-banner-title" data-i18n="wechatNoticeTitle">检测到微信内置浏览器</h3>
+            <p class="wechat-banner-desc" data-i18n="wechatNoticeDesc">微信内线上支付跳转可能受限，可直接使用下方激活码兑换，或复制链接在系统浏览器打开完成支付。</p>
+          </div>
+          <button class="btn-sm accent" id="wechatCopyUrlBtn" type="button" data-i18n="wechatCopyUrlBtn">复制当前页链接</button>
+        </div>
+
+        <section class="card" id="billingTargetCard">
+          <div class="billing-room-bar">
+            <div class="field billing-room-field">
+              <label for="billingRoomSelect" data-i18n="billingTargetTitle">选择续费房间</label>
+              <select class="inline-select" id="billingRoomSelect"></select>
+            </div>
+            <div class="billing-room-meta" id="billingRoomMeta"></div>
+          </div>
+          <p class="workspace-sub" id="billingNoRoomsMsg" hidden data-i18n="billingNoRooms">先创建一个房间后再管理套餐与激活码。</p>
+        </section>
+
+        <section class="card">
+          <h3 class="workspace-title" data-i18n="redeemTitle">激活码兑换</h3>
+          <p class="workspace-sub" data-i18n="redeemDesc">输入格式如 SR-XXXX-XXXX-XXXX 的激活码，时长立即生效并自动叠加。</p>
+          <form class="redeem-form-row" id="redeemForm" novalidate>
+            <input class="input mono" type="text" id="redeemCodeInput" maxlength="32" autocomplete="off" placeholder="SR-XXXX-XXXX-XXXX" data-i18n-placeholder="redeemPh">
+            <button class="btn btn-primary" id="redeemSubmitBtn" type="submit" data-i18n="redeemSubmit">兑换激活</button>
+          </form>
+        </section>
+
+        <section>
+          <div class="workspace-head">
+            <div>
+              <h3 class="workspace-title" data-i18n="passesTitle">预付时长通行证</h3>
+              <p class="workspace-sub" data-i18n="passesSub">一次性买断时长，自动叠加至当前有效期，无自动续费扣款。</p>
+            </div>
+          </div>
+          <p class="workspace-sub" id="passesOnlineDisabledNote" hidden data-i18n="passesOnlineDisabled">当前未开启在线收银台，可通过上方激活码完成即时续费。</p>
+          <div class="pass-grid" id="passGrid"></div>
+          <div class="embedded-checkout-box" id="embeddedCheckoutBox" hidden>
+            <div class="workspace-head">
+              <strong data-i18n="checkoutEmbeddedTitle">安全在线收银台</strong>
+              <button class="btn-sm" id="closeEmbeddedCheckoutBtn" type="button" data-i18n="checkoutCloseBtn">关闭收银台</button>
+            </div>
+            <div id="embeddedCheckoutMount"></div>
+          </div>
+        </section>
+
+        <section>
+          <div class="workspace-head">
+            <h3 class="workspace-title" data-i18n="ordersTitle">账单与兑换记录</h3>
+          </div>
+          <div class="table-scroll" id="ordersTableWrap" hidden>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colOrderDate">时间</th>
+                  <th data-i18n="colOrderRoom">房间</th>
+                  <th data-i18n="colOrderPlan">方案</th>
+                  <th data-i18n="colOrderChannel">方式</th>
+                  <th data-i18n="colOrderAmount">金额</th>
+                  <th data-i18n="colOrderStatus">状态</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTbody"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="ordersEmpty" hidden data-i18n="ordersEmpty">暂无订单或兑换记录。</div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Tab 3: Account -->
+    <section id="tab-account" hidden>
+      <div class="billing-stack">
+        <section class="card">
+          <h2 class="workspace-title" data-i18n="accountProfileTitle">账号信息</h2>
+          <div class="profile-kv-list">
+            <div class="profile-kv-row">
+              <span class="profile-kv-label" data-i18n="accountFieldName">显示名称</span>
+              <span class="profile-kv-val" id="accName">—</span>
+            </div>
+            <div class="profile-kv-row">
+              <span class="profile-kv-label" data-i18n="accountFieldEmail">登录邮箱</span>
+              <span class="profile-kv-val" id="accEmail">—</span>
+            </div>
+            <div class="profile-kv-row">
+              <span class="profile-kv-label" data-i18n="accountFieldRole">账号类型</span>
+              <span class="profile-kv-val" id="accRole">—</span>
+            </div>
+            <div class="profile-kv-row">
+              <span class="profile-kv-label" data-i18n="accountFieldCreated">注册时间</span>
+              <span class="profile-kv-val tabular" id="accCreated">—</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3 class="workspace-title" data-i18n="accountActionsTitle">安全与常用入口</h3>
+          <div class="btn-row">
+            <a class="btn btn-ghost" href="/login?mode=reset" data-i18n="accountResetPwdBtn">修改 / 重置密码</a>
+            <a class="btn btn-ghost" href="/privacy" data-i18n="accountPrivacyBtn">隐私与追踪偏好</a>
+            <button class="btn btn-danger" id="accSignOutBtn" type="button" data-i18n="accountSignOutBtn">退出登录</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+</div>
+
+<!-- Create Room Modal -->
+<div class="mask" id="createRoomMask" role="dialog" aria-modal="true" aria-labelledby="createRoomModalTitle">
+  <div class="sheet">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <h3 class="sheet-title" id="createRoomModalTitle" data-i18n="createRoomTitle">创建新点歌房间</h3>
+    <form id="createRoomForm" novalidate>
+      <div class="field">
+        <label for="newRoomSlug" data-i18n="createRoomSlugLabel">房间短链标识</label>
+        <input class="input mono" type="text" id="newRoomSlug" maxlength="32" autocomplete="off" placeholder="your-stage" data-i18n-placeholder="createRoomSlugPh" required>
+        <p class="slug-status-line" id="slugStatusLine" data-i18n="createRoomSlugHint">3 到 32 位小写字母、数字或连字符，例如 /r/your-stage。</p>
+      </div>
+
+      <div class="field">
+        <label for="newRoomStageName" data-i18n="createRoomStageLabel">舞台显示名称</label>
+        <input class="input" type="text" id="newRoomStageName" maxlength="40" autocomplete="off" placeholder="例如：南门吉他角" data-i18n-placeholder="createRoomStagePh" required>
+      </div>
+
+      <div class="field">
+        <label data-i18n="createRoomLocaleLabel">默认语言</label>
+        <div class="seg-filter full-grid" id="newRoomLocaleSeg" role="radiogroup">
+          <button class="seg-btn active" type="button" data-locale="zh" aria-checked="true">中文</button>
+          <button class="seg-btn" type="button" data-locale="en" aria-checked="false">English</button>
+          <button class="seg-btn" type="button" data-locale="ja" aria-checked="false">日本語</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label data-i18n="createRoomThemeLabel">默认主题</label>
+        <div class="seg-filter seg-grid-2" id="newRoomThemeSeg" role="radiogroup">
+          <button class="seg-btn active" type="button" data-theme-choice="light" aria-checked="true" data-i18n="themeLight">大理日光</button>
+          <button class="seg-btn" type="button" data-theme-choice="dark" aria-checked="false" data-i18n="themeDark">暗色舞台</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label data-i18n="createRoomTemplateLabel">起步曲库模板</label>
+        <div class="template-grid" id="templateGrid"></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-ghost btn-grow" id="cancelCreateRoomBtn" type="button" data-i18n="cancel">取消</button>
+        <button class="btn btn-primary btn-grow" id="submitCreateRoomBtn" type="submit" data-i18n="createRoomSubmit">立即创建</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Delete Room Confirmation Modal -->
+<div class="mask" id="deleteRoomMask" role="dialog" aria-modal="true" aria-labelledby="deleteRoomTitle">
+  <div class="sheet">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <h3 class="sheet-title" id="deleteRoomTitle" data-i18n="deleteRoomTitle">确认删除房间</h3>
+    <p class="gate-hint" id="deleteRoomWarnText"></p>
+    <form id="deleteRoomForm" novalidate>
+      <div class="field">
+        <label for="deleteConfirmSlugInput" id="deleteConfirmSlugLabel"></label>
+        <input class="input mono" type="text" id="deleteConfirmSlugInput" autocomplete="off" required>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-ghost btn-grow" id="cancelDeleteRoomBtn" type="button" data-i18n="cancel">取消</button>
+        <button class="btn btn-danger btn-grow" id="confirmDeleteRoomBtn" type="submit" data-i18n="deleteRoomConfirmBtn">永久删除</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/i18n.js"></script>
+<script src="/i18n-portal.js"></script>
+<script src="/portal.js"></script>
+</body>
+</html>

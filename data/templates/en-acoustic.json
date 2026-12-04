@@ -1,0 +1,112 @@
+[
+  {
+    "title": "Twinkle Twinkle Little Star",
+    "artist": "Traditional",
+    "tag": "英文",
+    "keyNote": "G · Capo 0",
+    "bpm": "96",
+    "chordProgression": "G - C - G - D - G",
+    "lyrics": "{comment: Verse}\n[G]Twinkle, twinkle, [C]little [G]star\n[C]How I [G]wonder [D]what you [G]are\n[G]Up a[C]bove the [G]world so [D]high\n[G]Like a [C]diamond [G]in the [D]sky",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Amazing Grace",
+    "artist": "Traditional",
+    "tag": "民谣",
+    "keyNote": "G · Capo 0",
+    "bpm": "72",
+    "chordProgression": "G - C - G - D - G",
+    "lyrics": "{comment: Verse 1}\nA[G]mazing grace, how [C]sweet the [G]sound\nThat saved a wretch like [D]me\nI [G]once was lost, but [C]now am [G]found\nWas [Em]blind, but [D]now I [G]see",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Scarborough Fair",
+    "artist": "Traditional",
+    "tag": "民谣",
+    "keyNote": "Am · Capo 0",
+    "bpm": "92",
+    "chordProgression": "Am - G - Am - C - G - Am",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "House of the Rising Sun",
+    "artist": "Traditional",
+    "tag": "摇滚",
+    "keyNote": "Am · Capo 0",
+    "bpm": "116",
+    "chordProgression": "Am - C - D - F - Am - E",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Greensleeves",
+    "artist": "Traditional",
+    "tag": "民谣",
+    "keyNote": "Am · Capo 0",
+    "bpm": "84",
+    "chordProgression": "Am - G - F - E",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Perfect",
+    "artist": "Ed Sheeran",
+    "tag": "流行",
+    "keyNote": "G · Capo 1",
+    "bpm": "95",
+    "chordProgression": "G - Em - C - D",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Wonderwall",
+    "artist": "Oasis",
+    "tag": "摇滚",
+    "keyNote": "Em · Capo 2",
+    "bpm": "87",
+    "chordProgression": "Em7 - G - Dsus4 - A7sus4",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Stand By Me",
+    "artist": "Ben E. King",
+    "tag": "流行",
+    "keyNote": "G · Capo 2",
+    "bpm": "118",
+    "chordProgression": "G - Em - C - D - G",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Let It Be",
+    "artist": "The Beatles",
+    "tag": "流行",
+    "keyNote": "C · Capo 0",
+    "bpm": "72",
+    "chordProgression": "C - G - Am - F",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Take Me Home, Country Roads",
+    "artist": "John Denver",
+    "tag": "民谣",
+    "keyNote": "G · Capo 2",
+    "bpm": "82",
+    "chordProgression": "G - Em - D - C - G",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  }
+]

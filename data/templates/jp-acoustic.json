@@ -1,0 +1,90 @@
+[
+  {
+    "title": "さくらさくら",
+    "artist": "日本古謡",
+    "tag": "民谣",
+    "keyNote": "Am · Capo 0",
+    "bpm": "74",
+    "chordProgression": "Am - F - E - Am",
+    "lyrics": "{comment: テーマ}\n[Am]さくら さくら\n[F]のやまも [E]さとも\n[Am]みわたす [Dm]かぎり\n[F]かすみか [E]くもか",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "涙そうそう",
+    "artist": "夏川りみ",
+    "tag": "民谣",
+    "keyNote": "F · Capo 0",
+    "bpm": "82",
+    "chordProgression": "F - C - Dm - Am - Bb - F - Gm - C",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "小さな恋のうた",
+    "artist": "MONGOL800",
+    "tag": "摇滚",
+    "keyNote": "G · Capo 4",
+    "bpm": "116",
+    "chordProgression": "G - D - Em - Bm - C - G - C - D",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "マリーゴールド",
+    "artist": "あいみょん",
+    "tag": "流行",
+    "keyNote": "C · Capo 2",
+    "bpm": "106",
+    "chordProgression": "C - G - Am - Em - F - C - F - G",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "Lemon",
+    "artist": "米津玄師",
+    "tag": "流行",
+    "keyNote": "G · Capo 4",
+    "bpm": "87",
+    "chordProgression": "Em - C - G - D",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "ひまわりの約束",
+    "artist": "秦基博",
+    "tag": "民谣",
+    "keyNote": "G · Capo 3",
+    "bpm": "80",
+    "chordProgression": "G - D/F# - Em - Bm - C - G - Am - D",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "上を向いて歩こう",
+    "artist": "坂本九",
+    "tag": "流行",
+    "keyNote": "G · Capo 0",
+    "bpm": "118",
+    "chordProgression": "G - Em - Am - D7",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  },
+  {
+    "title": "ドライフラワー",
+    "artist": "優里",
+    "tag": "流行",
+    "keyNote": "G · Capo 0",
+    "bpm": "74",
+    "chordProgression": "C - D - Bm - Em",
+    "lyrics": "",
+    "externalTabUrl": "",
+    "enabled": true
+  }
+]

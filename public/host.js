@@ -5,6 +5,13 @@
   var I18N = window.SR_I18N;
   var THEME = window.SR_THEME;
   var CP = window.ChordPro;
+  var ROOM = window.SR_ROOM || {
+    slug: '',
+    isDefault: true,
+    api: function (p) { return '/api' + (p.charAt(0) === '/' ? p : '/' + p); },
+    tipUrl: '/tip.png',
+    storageKey: function (k) { return k; },
+  };
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -62,7 +69,7 @@
     toastTimer = setTimeout(function () { t.className = 'toast'; }, 2400);
   }
 
-  var state = { accepting: true, nowPlaying: null, songs: [], queue: [], wishlist: [], stats: null, settings: null };
+  var state = { accepting: true, nowPlaying: null, songs: [], queue: [], wishlist: [], stats: null, settings: null, rental: null, quota: null };
   var es = null;
   var gotMessage = false;
   var connState = 'off';
@@ -78,6 +85,8 @@
   var settingsHydrated = false;
   var obsOpen = false;
   var activeHostTab = 'queue';
+  var insightsMounted = false;
+  var tipLinksDraft = [];
 
   // Stage Companion state
   var stageOpen = false;
@@ -166,7 +175,7 @@
   function connectSse() {
     if (es) es.close();
     gotMessage = false;
-    es = new EventSource('/api/events?host=1');
+    es = new EventSource(ROOM.api('/events') + '?host=1');
     es.onmessage = function (e) {
       gotMessage = true;
       setConn(true, 'connected');
@@ -191,7 +200,7 @@
 
   function act(action, payload) {
     var body = Object.assign({ action: action }, payload || {});
-    return apiFetch('/api/host', {
+    return apiFetch(ROOM.api('/host'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -208,7 +217,7 @@
   }
 
   function queueAction(reqId, action, toastMsg) {
-    return apiFetch('/api/queue/' + encodeURIComponent(reqId) + '/action', {
+    return apiFetch(ROOM.api('/queue/' + encodeURIComponent(reqId) + '/action'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: action }),
@@ -227,7 +236,7 @@
 
   function finishAndNext() {
     var hadWaiting = (state.queue || []).some(function (r) { return r.status === 'waiting'; });
-    return apiFetch('/api/queue/finish-next', { method: 'POST' })
+    return apiFetch(ROOM.api('/queue/finish-next'), { method: 'POST' })
       .then(function (res) {
         if (!res.ok) {
           toast(I18N.errMessage(res.data, 'toastActionFailed'), true);
@@ -434,15 +443,15 @@
     var pill = $('healthPill');
     var sumHealth = $('obsSumHealth');
     if (healthInfo.ok === true) {
-      pill.className = 'pill pill-ok tabular';
+      pill.className = 'status-tag tag-ok tabular';
       pill.textContent = I18N.t('healthOk') + ' · ' + healthInfo.latencyMs + 'ms';
       sumHealth.textContent = I18N.t('healthOk');
     } else if (healthInfo.ok === false) {
-      pill.className = 'pill pill-closed';
+      pill.className = 'status-tag tag-closed';
       pill.textContent = I18N.t('healthErr');
       sumHealth.textContent = I18N.t('healthErr');
     } else {
-      pill.className = 'pill';
+      pill.className = 'status-tag';
       pill.textContent = I18N.t('healthChecking');
       sumHealth.textContent = I18N.t('healthChecking');
     }
@@ -478,6 +487,123 @@
     }
   }
 
+  function renderRentalBar() {
+    var bar = $('rentalBar');
+    var banner = $('hostRentalBanner');
+    var r = state.rental;
+    if (!bar || !r) {
+      if (bar) bar.hidden = true;
+      if (banner) banner.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    var status = r.effectiveStatus || 'active';
+    var tagEl = $('rentalStatusTag');
+    var statusMap = {
+      trial: { key: 'rentalPlanTrial', cls: 'rental-status-tag is-accent' },
+      active: { key: 'rentalPlanActive', cls: 'rental-status-tag is-ok' },
+      grace: { key: 'rentalPlanGrace', cls: 'rental-status-tag is-accent' },
+      expired: { key: 'rentalPlanExpired', cls: 'rental-status-tag is-closed' },
+      suspended: { key: 'rentalPlanSuspended', cls: 'rental-status-tag is-closed' },
+    };
+    var cfg = statusMap[status] || statusMap.active;
+    if (tagEl) {
+      tagEl.className = cfg.cls;
+      tagEl.textContent = I18N.t(cfg.key);
+    }
+
+    var expEl = $('rentalExpiryText');
+    if (r.isLifetime || r.isPlatformOwner) {
+      expEl.textContent = I18N.t('rentalLifetime');
+    } else if (typeof r.daysLeft === 'number' && r.daysLeft > 0) {
+      expEl.textContent = I18N.t('rentalDaysLeft', { n: r.daysLeft });
+    } else {
+      expEl.textContent = '';
+    }
+
+    var qEl = $('rentalQuotaText');
+    if (r.usage) {
+      qEl.textContent = r.usage.songsUsed + '/' + r.usage.maxSongs + ' · ' + r.usage.sheetsMbUsed + '/' + r.usage.maxSheetsMb + ' MB';
+    } else {
+      qEl.textContent = '';
+    }
+
+    if (banner) {
+      if (status === 'grace') {
+        banner.hidden = false;
+        banner.className = 'status-banner';
+        banner.textContent = I18N.t('bannerGraceHost');
+      } else if (status === 'expired') {
+        banner.hidden = false;
+        banner.className = 'status-banner danger';
+        banner.textContent = I18N.t('bannerExpiredHost');
+      } else if (status === 'suspended') {
+        banner.hidden = false;
+        banner.className = 'status-banner danger';
+        banner.textContent = I18N.t('bannerSuspendedAudience');
+      } else {
+        banner.hidden = true;
+      }
+    }
+  }
+
+  function renderTipLinksEditor() {
+    var box = $('tipLinksEditor');
+    if (!box) return;
+    box.textContent = '';
+    tipLinksDraft.forEach(function (item, idx) {
+      var row = el('div', 'tip-link-edit-row');
+
+      var sel = document.createElement('select');
+      sel.className = 'input';
+      [
+        ['buymeacoffee', 'Buy Me a Coffee'],
+        ['kofi', 'Ko-fi'],
+        ['paypal', 'PayPal'],
+        ['stripe', 'Stripe'],
+        ['venmo', 'Venmo'],
+        ['custom', 'Custom'],
+      ].forEach(function (pair) {
+        var opt = document.createElement('option');
+        opt.value = pair[0];
+        opt.textContent = pair[1];
+        if (item.provider === pair[0]) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.addEventListener('change', function () { item.provider = sel.value; });
+      row.appendChild(sel);
+
+      var lbl = document.createElement('input');
+      lbl.type = 'text';
+      lbl.className = 'input';
+      lbl.maxLength = 24;
+      lbl.placeholder = I18N.t('tipLinkLabelPh');
+      lbl.value = item.label || '';
+      lbl.addEventListener('input', function () { item.label = lbl.value; });
+      row.appendChild(lbl);
+
+      var urlIn = document.createElement('input');
+      urlIn.type = 'url';
+      urlIn.className = 'input';
+      urlIn.maxLength = 300;
+      urlIn.placeholder = I18N.t('tipLinkUrlPh');
+      urlIn.value = item.url || '';
+      urlIn.addEventListener('input', function () { item.url = urlIn.value; });
+      row.appendChild(urlIn);
+
+      var delBtn = el('button', 'btn-sm danger', I18N.t('tipLinkRemove'));
+      delBtn.type = 'button';
+      delBtn.addEventListener('click', function () {
+        tipLinksDraft.splice(idx, 1);
+        renderTipLinksEditor();
+      });
+      row.appendChild(delBtn);
+      box.appendChild(row);
+    });
+    var addBtn = $('addTipLinkBtn');
+    if (addBtn) addBtn.disabled = tipLinksDraft.length >= 4;
+  }
+
   function renderSettings() {
     var t = $('acceptToggle');
     t.className = 'toggle' + (state.accepting ? ' on' : '');
@@ -496,7 +622,12 @@
         $('setStageName').value = st.stageName || '';
         $('setTipPrompt').value = st.tipPrompt || '';
         $('setMaxPending').value = String(st.maxPerUser || st.maxPending || 3);
+        if ($('setTimezone') && st.timezone) $('setTimezone').value = st.timezone;
         setDefaultThemeUi(st.defaultTheme || 'light');
+        tipLinksDraft = Array.isArray(st.tipLinks)
+          ? st.tipLinks.map(function (x) { return { provider: x.provider || 'custom', label: x.label || '', url: x.url || '' }; })
+          : [];
+        renderTipLinksEditor();
         settingsHydrated = true;
       }
     }
@@ -556,7 +687,7 @@
       swBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         swBtn.disabled = true;
-        apiFetch('/api/songs/' + encodeURIComponent(s.id), {
+        apiFetch(ROOM.api('/songs/' + encodeURIComponent(s.id)), {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ enabled: !isEnabled }),
@@ -616,7 +747,7 @@
       var acts = el('div', 'qrow-acts');
       if (w.status === 'pending') {
         acts.appendChild(mkBtn(I18N.t('wishPromote'), 'btn-sm accent', function () {
-          return apiFetch('/api/wishlist/' + encodeURIComponent(w.id) + '/promote', {
+          return apiFetch(ROOM.api('/wishlist/' + encodeURIComponent(w.id) + '/promote'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({}),
@@ -627,7 +758,7 @@
         }));
       }
       acts.appendChild(mkBtn(I18N.t('wishRemove'), 'btn-sm danger', function () {
-        return apiFetch('/api/wishlist/' + encodeURIComponent(w.id), { method: 'DELETE' })
+        return apiFetch(ROOM.api('/wishlist/' + encodeURIComponent(w.id)), { method: 'DELETE' })
           .then(function (res) {
             if (res.ok) toast(I18N.t('toastWishRemoved'));
             else toast(I18N.errMessage(res.data, 'toastActionFailed'), true);
@@ -658,7 +789,7 @@
       var img = document.createElement('img');
       img.className = 'tip-img';
       img.alt = I18N.t('tipMgrTitle');
-      img.src = '/tip.png?v=' + encodeURIComponent(keyStr);
+      img.src = ROOM.tipUrl + '?v=' + encodeURIComponent(keyStr);
       frame.appendChild(img);
     }
   }
@@ -730,21 +861,21 @@
   function acquireWakeLock() {
     var pill = $('wakePill');
     if (!navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') {
-      pill.className = 'pill';
+      pill.className = 'status-tag';
       pill.textContent = I18N.t('stageWakeManual');
       return;
     }
     navigator.wakeLock.request('screen').then(function (lock) {
       wakeLockObj = lock;
-      pill.className = 'pill pill-ok';
+      pill.className = 'status-tag tag-ok';
       pill.textContent = I18N.t('stageWakeOn');
       lock.addEventListener('release', function () {
         if (!stageOpen) return;
-        pill.className = 'pill';
+        pill.className = 'status-tag';
         pill.textContent = I18N.t('stageWakeManual');
       });
     }).catch(function () {
-      pill.className = 'pill';
+      pill.className = 'status-tag';
       pill.textContent = I18N.t('stageWakeManual');
     });
   }
@@ -1089,7 +1220,7 @@
 
     var cleanups = [];
     sheets.forEach(function (sh) {
-      var sheetUrl = '/api/sheets/' + encodeURIComponent(song.id) + '/' + encodeURIComponent(sh.id);
+      var sheetUrl = ROOM.api('/sheets/' + encodeURIComponent(song.id) + '/' + encodeURIComponent(sh.id));
       var card = el('div', 'sheet-page-card');
       var head = el('div', 'sheet-page-head');
       head.appendChild(el('span', '', sh.name || sh.id));
@@ -1148,7 +1279,7 @@
       info.appendChild(el('div', 'item-sub tabular', (sh.ext || '').replace('.', '').toUpperCase() + ' · ' + kb + ' KB'));
       item.appendChild(info);
       item.appendChild(mkBtn(I18N.t('wishRemove'), 'btn-sm danger', function () {
-        return apiFetch('/api/songs/' + encodeURIComponent(song.id) + '/sheets/' + encodeURIComponent(sh.id), {
+        return apiFetch(ROOM.api('/songs/' + encodeURIComponent(song.id) + '/sheets/' + encodeURIComponent(sh.id)), {
           method: 'DELETE',
         }).then(function (res) {
           if (!res.ok) {
@@ -1206,7 +1337,7 @@
     renderBackTop();
     acquireWakeLock();
 
-    apiFetch('/api/songs/' + encodeURIComponent(songId))
+    apiFetch(ROOM.api('/songs/' + encodeURIComponent(songId)))
       .then(function (res) {
         if (!res.ok || !res.data.song) {
           toast(I18N.errMessage(res.data, 'toastActionFailed'), true);
@@ -1252,7 +1383,7 @@
           toast(I18N.t('errCodes').sheet_too_large || 'File > 15MB', true);
           return;
         }
-        return fetch('/api/songs/' + encodeURIComponent(songId) + '/sheets', {
+        return fetch(ROOM.api('/songs/' + encodeURIComponent(songId) + '/sheets'), {
           method: 'POST',
           credentials: 'same-origin',
           headers: {
@@ -1283,8 +1414,10 @@
     I18N.applyDom('host');
     renderThemeToggle();
     setConn(connState === 'on', connKey);
+    renderRentalBar();
     renderObservability();
     renderSettings();
+    renderTipLinksEditor();
     renderQueue();
     renderSongs();
     renderWishlist();
@@ -1300,6 +1433,7 @@
 
   function applyState(next) {
     state = next;
+    renderRentalBar();
     renderObservability();
     renderSettings();
     renderQueue();
@@ -1337,7 +1471,7 @@
     if (!title) { toast(I18N.t('toastTitleRequired'), true); return; }
     var btn = $('songSaveBtn');
     btn.disabled = true;
-    apiFetch('/api/songs', {
+    apiFetch(ROOM.api('/songs'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1377,7 +1511,7 @@
     if (!text) { toast(I18N.t('toastImportEmpty'), true); return; }
     var btn = $('importSubmitBtn');
     btn.disabled = true;
-    apiFetch('/api/songs/import', {
+    apiFetch(ROOM.api('/songs/import'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: text, mode: 'merge' }),
@@ -1395,35 +1529,45 @@
     });
   }
 
-  function exportSongsJson() {
-    var data = (state.songs || []).map(function (s) {
-      return {
-        title: s.title,
-        artist: s.artist || '',
-        tag: s.tag || '',
-        keyNote: s.keyNote || '',
-        bpm: s.bpm || '',
-        chordProgression: s.chordProgression || '',
-        externalTabUrl: s.externalTabUrl || '',
-        enabled: s.enabled !== false,
-      };
+  function applyStarterTemplate() {
+    var sel = $('templateSelect');
+    if (!sel) return;
+    var btn = $('applyTemplateBtn');
+    if (btn) btn.disabled = true;
+    apiFetch(ROOM.api('/songs/apply-template'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ templateId: sel.value, mode: 'merge' }),
+    }).then(function (res) {
+      if (!res.ok) {
+        toast(I18N.errMessage(res.data, 'toastActionFailed'), true);
+        return;
+      }
+      closeImportModal();
+      toast(I18N.t('toastTemplateApplied', { added: res.data.added || 0 }));
+    }).catch(function () {
+      toast(I18N.t('toastNetworkErr'), true);
+    }).then(function () {
+      if (btn) btn.disabled = false;
     });
-    var blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
-    var url = URL.createObjectURL(blob);
+  }
+
+  function exportSongsServer(format) {
+    var fmt = format === 'csv' ? 'csv' : 'json';
+    var url = ROOM.api('/songs/export') + '?format=' + fmt;
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'song-request-setlist.json';
+    a.download = (ROOM.slug || 'setlist') + '-songs.' + fmt;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     toast(I18N.t('toastExported'));
   }
 
   // ── QR & Tip ──
   function loadQr() {
     ['audience', 'host'].forEach(function (kind) {
-      fetch('/api/qr?to=' + kind, { credentials: 'same-origin' })
+      fetch(ROOM.api('/qr') + '?to=' + kind, { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           qrData[kind] = d;
@@ -1481,7 +1625,7 @@
     if (file.type && okTypes.indexOf(file.type) === -1) { toast(I18N.t('toastTipBadType'), true); return; }
     var reader = new FileReader();
     reader.onload = function () {
-      apiFetch('/api/tip', {
+      apiFetch(ROOM.api('/tip'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dataUrl: String(reader.result || '') }),
@@ -1494,7 +1638,7 @@
   }
 
   function removeTip() {
-    apiFetch('/api/tip', { method: 'DELETE' })
+    apiFetch(ROOM.api('/tip'), { method: 'DELETE' })
       .then(function (res) {
         if (!res.ok) { toast(I18N.errMessage(res.data, 'toastActionFailed'), true); return; }
         toast(I18N.t('toastTipRemoved'));
@@ -1504,6 +1648,11 @@
 
   // ── Auth Boot Flow ──
   function bootAuth() {
+    var accLink = $('gateAccountLink');
+    if (accLink) {
+      accLink.href = '/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+    }
+
     var magicKey = '';
     try { magicKey = new URLSearchParams(window.location.search).get('host') || ''; } catch (_) {}
 
@@ -1512,10 +1661,10 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: magicKey }),
+        body: JSON.stringify({ password: magicKey, slug: ROOM.slug || '' }),
       }).then(function (r) {
         stripHostParamFromUrl();
-        if (r.ok) { showApp(); connectSse(); loadQr(); probeHealth(); }
+        if (r.ok) { showApp(); connectSse(); loadQr(); probeHealth(); syncHostTabFromUrl(); }
         else { showGate(true); }
       }).catch(function () {
         stripHostParamFromUrl();
@@ -1524,10 +1673,11 @@
       return;
     }
 
-    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
+    var meUrl = '/api/auth/me' + (ROOM.slug ? ('?slug=' + encodeURIComponent(ROOM.slug)) : '');
+    fetch(meUrl, { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        if (d && d.authenticated) { showApp(); connectSse(); loadQr(); probeHealth(); }
+        if (d && d.authenticated) { showApp(); connectSse(); loadQr(); probeHealth(); syncHostTabFromUrl(); }
         else { showGate(false); }
       })
       .catch(function () { showGate(false); });
@@ -1560,12 +1710,12 @@
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: $('gateUser').value || 'host', password: pw }),
+      body: JSON.stringify({ username: $('gateUser').value || 'host', password: pw, slug: ROOM.slug || '' }),
     }).then(function (r) {
       if (!r.ok) { showGate(true); return; }
       $('gateKey').value = '';
       settingsHydrated = false;
-      showApp(); connectSse(); loadQr(); probeHealth();
+      showApp(); connectSse(); loadQr(); probeHealth(); syncHostTabFromUrl();
     }).catch(function () {
       toast(I18N.t('toastNetworkErr'), true);
     }).then(function () {
@@ -1584,7 +1734,7 @@
   $('simReqBtn').addEventListener('click', function () {
     var btn = $('simReqBtn');
     btn.disabled = true;
-    apiFetch('/api/test-request', {
+    apiFetch(ROOM.api('/test-request'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
@@ -1602,7 +1752,7 @@
 
   $('fairQueueToggle').addEventListener('click', function () {
     fairQueueEnabled = !fairQueueEnabled;
-    apiFetch('/api/settings', {
+    apiFetch(ROOM.api('/settings'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fairQueue: fairQueueEnabled }),
@@ -1615,10 +1765,21 @@
     btn.addEventListener('click', function () { setDefaultThemeUi(btn.getAttribute('data-default-theme')); });
   });
 
+  if ($('addTipLinkBtn')) {
+    $('addTipLinkBtn').addEventListener('click', function () {
+      if (tipLinksDraft.length >= 4) return;
+      tipLinksDraft.push({ provider: 'buymeacoffee', label: '', url: '' });
+      renderTipLinksEditor();
+    });
+  }
+
   $('saveSettingsBtn').addEventListener('click', function () {
     var btn = $('saveSettingsBtn');
     btn.disabled = true;
-    apiFetch('/api/settings', {
+    var cleanLinks = tipLinksDraft
+      .filter(function (x) { return x && x.url && x.url.trim(); })
+      .map(function (x) { return { provider: x.provider || 'custom', label: (x.label || '').trim(), url: x.url.trim() }; });
+    apiFetch(ROOM.api('/settings'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1627,29 +1788,97 @@
         maxPerUser: Number($('setMaxPending').value) || 3,
         fairQueue: fairQueueEnabled,
         defaultTheme: selectedDefaultTheme,
+        timezone: $('setTimezone') ? $('setTimezone').value : 'Asia/Shanghai',
+        tipLinks: cleanLinks,
       }),
     }).then(function (res) {
-      if (res.ok) toast(I18N.t('toastSettingsSaved'));
-      else toast(I18N.errMessage(res.data, 'toastActionFailed'), true);
+      if (res.ok) {
+        if (res.data && res.data.settings && Array.isArray(res.data.settings.tipLinks)) {
+          tipLinksDraft = res.data.settings.tipLinks.map(function (x) { return { provider: x.provider, label: x.label, url: x.url }; });
+          renderTipLinksEditor();
+        }
+        toast(I18N.t('toastSettingsSaved'));
+      } else {
+        toast(I18N.errMessage(res.data, 'toastActionFailed'), true);
+      }
     }).catch(function () {
       toast(I18N.t('toastNetworkErr'), true);
     }).then(function () { btn.disabled = false; });
   });
 
+  var HOST_TAB_NAMES = ['queue', 'songs', 'wishes', 'insights', 'qr', 'settings'];
+
+  function mountInsightsIfNeeded() {
+    var hostAnalytics = window.SR_HOST_ANALYTICS;
+    var mountEl = $('insightsMount');
+    if (!hostAnalytics || !mountEl) return;
+    if (!insightsMounted) {
+      insightsMounted = true;
+      hostAnalytics.mount(mountEl, ROOM, {
+        onPromoteWish: function (wish) {
+          if (!wish || !wish.id) return Promise.resolve();
+          return apiFetch(ROOM.api('/wishlist/' + encodeURIComponent(wish.id) + '/promote'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+          }).then(function (res) {
+            if (res.ok) toast(I18N.t('toastWishPromoted', { title: wish.title || '' }));
+            else toast(I18N.errMessage(res.data, 'toastActionFailed'), true);
+          });
+        },
+      });
+    } else if (typeof hostAnalytics.refresh === 'function') {
+      hostAnalytics.refresh();
+    }
+  }
+
+  function switchHostTab(tabName, syncUrl) {
+    if (HOST_TAB_NAMES.indexOf(tabName) === -1) tabName = 'queue';
+    activeHostTab = tabName;
+    Array.prototype.forEach.call(document.querySelectorAll('#hostTabs .tab'), function (t) {
+      var on = t.dataset.tab === tabName;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    HOST_TAB_NAMES.forEach(function (name) {
+      var pane = $('tab-' + name);
+      if (pane) pane.hidden = name !== tabName;
+    });
+    if (syncUrl !== false) {
+      try {
+        var u = new URL(window.location.href);
+        if (tabName === 'queue') {
+          u.searchParams.delete('tab');
+          u.searchParams.delete('range');
+        } else {
+          u.searchParams.set('tab', tabName);
+        }
+        var nextUrl = u.pathname + u.search + u.hash;
+        var curUrl = window.location.pathname + window.location.search + window.location.hash;
+        if (nextUrl !== curUrl) {
+          window.history.pushState(window.history.state, '', nextUrl);
+        }
+      } catch (_) {}
+    }
+    if (tabName === 'qr') loadQr();
+    if (tabName === 'insights') mountInsightsIfNeeded();
+    renderBackTop();
+  }
+
+  function syncHostTabFromUrl() {
+    try {
+      var tab = new URLSearchParams(window.location.search).get('tab') || 'queue';
+      switchHostTab(tab, false);
+    } catch (_) {
+      switchHostTab('queue', false);
+    }
+  }
+
+  window.addEventListener('popstate', syncHostTabFromUrl);
+
   Array.prototype.forEach.call(document.querySelectorAll('#hostTabs .tab'), function (tab) {
     tab.addEventListener('click', function () {
-      activeHostTab = tab.dataset.tab || 'queue';
-      Array.prototype.forEach.call(document.querySelectorAll('#hostTabs .tab'), function (t) {
-        t.classList.remove('active');
-        t.setAttribute('aria-selected', 'false');
-      });
-      tab.classList.add('active');
-      tab.setAttribute('aria-selected', 'true');
-      ['queue', 'songs', 'wishes', 'qr', 'settings'].forEach(function (name) {
-        $('tab-' + name).hidden = name !== tab.dataset.tab;
-      });
-      if (tab.dataset.tab === 'qr') loadQr();
-      renderBackTop();
+      switchHostTab(tab.dataset.tab || 'queue', true);
     });
   });
 
@@ -1682,7 +1911,24 @@
   $('importCancelBtn').addEventListener('click', closeImportModal);
   $('importSubmitBtn').addEventListener('click', submitImport);
   $('importMask').addEventListener('click', function (e) { if (e.target === $('importMask')) closeImportModal(); });
-  $('exportSongsBtn').addEventListener('click', exportSongsJson);
+  if ($('applyTemplateBtn')) $('applyTemplateBtn').addEventListener('click', applyStarterTemplate);
+  if ($('importFileBtn') && $('importFileInput')) {
+    $('importFileBtn').addEventListener('click', function () {
+      $('importFileInput').value = '';
+      $('importFileInput').click();
+    });
+    $('importFileInput').addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        $('importText').value = String(reader.result || '');
+      };
+      reader.readAsText(file);
+    });
+  }
+  $('exportSongsBtn').addEventListener('click', function () { exportSongsServer('json'); });
+  if ($('exportCsvBtn')) $('exportCsvBtn').addEventListener('click', function () { exportSongsServer('csv'); });
 
   // Stage Companion Bindings
   $('stageCloseBtn').addEventListener('click', closeStage);
@@ -1757,7 +2003,7 @@
     if (!title) { toast(I18N.t('toastTitleRequired'), true); return; }
     var btn = $('stEdSaveBtn');
     btn.disabled = true;
-    apiFetch('/api/songs/' + encodeURIComponent(stageSongDetail.id), {
+    apiFetch(ROOM.api('/songs/' + encodeURIComponent(stageSongDetail.id)), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1787,7 +2033,7 @@
     if (!stageSongDetail) return;
     if (!window.confirm(I18N.t('confirmDeleteSong', { title: stageSongDetail.title }))) return;
     var targetId = stageSongDetail.id;
-    apiFetch('/api/songs/' + encodeURIComponent(targetId), { method: 'DELETE' })
+    apiFetch(ROOM.api('/songs/' + encodeURIComponent(targetId)), { method: 'DELETE' })
       .then(function (res) {
         if (!res.ok) { toast(I18N.errMessage(res.data, 'toastActionFailed'), true); return; }
         closeStage();
@@ -1797,10 +2043,30 @@
   });
 
   // QR & Tip
-  $('copyUrlBtn').addEventListener('click', function () { if (qrData.audience && qrData.audience.url) copyText(qrData.audience.url); });
-  $('dlQrBtn').addEventListener('click', function () { downloadQr('audience'); });
+  $('copyUrlBtn').addEventListener('click', function () {
+    if (qrData.audience && qrData.audience.url) {
+      copyText(qrData.audience.url);
+      fetch(ROOM.api('/qr') + '?to=audience&track=1&export_format=copy_url', { credentials: 'same-origin' }).catch(function () {});
+    }
+  });
+  $('dlQrBtn').addEventListener('click', function () {
+    downloadQr('audience');
+    fetch(ROOM.api('/qr') + '?to=audience&track=1&export_format=png', { credentials: 'same-origin' }).catch(function () {});
+  });
   $('copyUrlHostBtn').addEventListener('click', function () { if (qrData.host && qrData.host.url) copyText(qrData.host.url); });
   $('dlQrHostBtn').addEventListener('click', function () { downloadQr('host'); });
+  if ($('rotateStageKeyBtn')) {
+    $('rotateStageKeyBtn').addEventListener('click', function () {
+      if (!window.confirm(I18N.t('confirmRotateStageKey'))) return;
+      apiFetch(ROOM.api('/stage-key/rotate'), { method: 'POST' })
+        .then(function (res) {
+          if (!res.ok) { toast(I18N.errMessage(res.data, 'toastActionFailed'), true); return; }
+          toast(I18N.t('toastStageKeyRotated'));
+          loadQr();
+        })
+        .catch(function () { toast(I18N.t('toastNetworkErr'), true); });
+    });
+  }
 
   $('tipUploadBtn').addEventListener('click', function () { $('tipFileInput').value = ''; $('tipFileInput').click(); });
   $('tipFileInput').addEventListener('change', function (e) {

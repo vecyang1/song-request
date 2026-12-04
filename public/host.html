@@ -8,6 +8,7 @@
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/tokens.css">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/analytics.css">
 </head>
 <body>
 <div class="wrap wrap-wide">
@@ -64,9 +65,26 @@
       </div>
       <button class="btn btn-primary full-width" id="gateBtn" type="submit" data-i18n="gateEnter">登录</button>
     </form>
+    <div class="gate-alt-row">
+      <a class="room-foot-link" id="gateAccountLink" href="/login" data-i18n="gateAccountLoginLink">使用邮箱账号登录</a>
+    </div>
   </section>
 
   <main id="app" hidden>
+
+    <div class="rental-bar" id="rentalBar" hidden>
+      <div class="rental-bar-left tabular">
+        <span class="rental-status-tag" id="rentalStatusTag"></span>
+        <span class="rental-meta" id="rentalExpiryText"></span>
+        <span class="rental-meta" id="rentalQuotaText"></span>
+      </div>
+      <div class="btn-row">
+        <a class="btn-sm" href="/app" data-i18n="navMyStages">我的舞台</a>
+        <a class="btn-sm accent" id="rentalRenewLink" href="/app?tab=billing" data-i18n="navRenew">续费/激活</a>
+      </div>
+    </div>
+
+    <div class="status-banner" id="hostRentalBanner" hidden role="status"></div>
 
     <section class="obs-shell" aria-label="Live observability">
       <button class="obs-summary" id="obsToggle" type="button" aria-expanded="false" aria-controls="obsDrawer">
@@ -107,7 +125,7 @@
         </div>
         <div class="obs-diag-row">
           <div class="health-meta">
-            <span class="pill" id="healthPill" data-i18n="healthChecking">检测中</span>
+            <span class="status-tag" id="healthPill" data-i18n="healthChecking">检测中</span>
             <span class="tabular" id="healthUptime">—</span>
             <span id="healthUrl"></span>
           </div>
@@ -119,7 +137,7 @@
       </div>
     </section>
 
-    <nav class="tabs tabs-5" id="hostTabs" role="tablist">
+    <nav class="tabs tabs-6" id="hostTabs" role="tablist">
       <button class="tab active" data-tab="queue" type="button" role="tab" aria-selected="true">
         <span data-i18n="tabQueue">排队</span>
         <span class="tab-count tabular" id="tabQueueBadge" hidden></span>
@@ -130,6 +148,9 @@
       <button class="tab" data-tab="wishes" type="button" role="tab" aria-selected="false">
         <span data-i18n="tabWishes">想听</span>
         <span class="tab-count tabular" id="tabWishBadge" hidden></span>
+      </button>
+      <button class="tab" data-tab="insights" type="button" role="tab" aria-selected="false">
+        <span data-i18n="tabInsights">洞察</span>
       </button>
       <button class="tab" data-tab="qr" type="button" role="tab" aria-selected="false">
         <span data-i18n="tabQr">二维码</span>
@@ -191,6 +212,7 @@
             <span class="section-meta tabular" id="songCount"></span>
             <button class="btn-sm" id="openImportBtn" type="button" data-i18n="btnBatchImport">导入</button>
             <button class="btn-sm" id="exportSongsBtn" type="button" data-i18n="btnExportJson">备份</button>
+            <button class="btn-sm" id="exportCsvBtn" type="button" data-i18n="btnExportCsv">导出 CSV</button>
           </div>
         </div>
       </div>
@@ -209,7 +231,12 @@
       <div class="empty" id="wishEmpty" hidden data-i18n="wishesEmpty">暂无观众想听提交</div>
     </section>
 
-    <!-- Tab 4: QR -->
+    <!-- Tab 4: First-Party Insights -->
+    <section id="tab-insights" hidden>
+      <div id="insightsMount"></div>
+    </section>
+
+    <!-- Tab 5: QR -->
     <section id="tab-qr" hidden>
       <div class="card qr-card">
         <h2 class="section-title" data-i18n="qrAudienceTitle">观众点歌码</h2>
@@ -230,10 +257,11 @@
           <button class="btn btn-ghost btn-grow" id="dlQrHostBtn" type="button" data-i18n="downloadQr">下载图片</button>
         </div>
         <p class="warn-note" data-i18n="qrHostWarn">含主持人密钥，仅限本人使用，切勿展示给观众。</p>
+        <button class="btn-sm danger" id="rotateStageKeyBtn" type="button" data-i18n="stageKeyRotateBtn">重置舞台密钥</button>
       </div>
     </section>
 
-    <!-- Tab 5: Settings & Tip QR -->
+    <!-- Tab 6: Settings & Tip QR / Overseas Tip Links -->
     <section id="tab-settings" hidden>
       <div class="card switch-card">
         <div>
@@ -263,9 +291,25 @@
           <label for="setTipPrompt" data-i18n="fieldTipPrompt">打赏引导语</label>
           <input class="input" type="text" id="setTipPrompt" maxlength="80" placeholder="留空使用默认文案" data-i18n-placeholder="fieldTipPromptPh">
         </div>
-        <div class="field">
-          <label for="setMaxPending" data-i18n="fieldMaxPending">每人最多同时排几首</label>
-          <input class="input tabular" type="number" inputmode="numeric" id="setMaxPending" min="1" max="10" value="3">
+        <div class="form-grid">
+          <div class="field">
+            <label for="setMaxPending" data-i18n="fieldMaxPending">每人最多同时排几首</label>
+            <input class="input tabular" type="number" inputmode="numeric" id="setMaxPending" min="1" max="10" value="3">
+          </div>
+          <div class="field">
+            <label for="setTimezone" data-i18n="fieldTimezone">舞台时区</label>
+            <select class="input" id="setTimezone">
+              <option value="Asia/Shanghai">Asia/Shanghai (UTC+8)</option>
+              <option value="Asia/Tokyo">Asia/Tokyo (UTC+9)</option>
+              <option value="Asia/Singapore">Asia/Singapore (UTC+8)</option>
+              <option value="Asia/Bangkok">Asia/Bangkok (UTC+7)</option>
+              <option value="Europe/London">Europe/London</option>
+              <option value="Europe/Berlin">Europe/Berlin</option>
+              <option value="America/New_York">America/New_York</option>
+              <option value="America/Los_Angeles">America/Los_Angeles</option>
+              <option value="UTC">UTC</option>
+            </select>
+          </div>
         </div>
         <div class="field">
           <label data-i18n="fieldDefaultTheme">默认界面主题</label>
@@ -274,6 +318,12 @@
             <button class="seg-btn" type="button" data-default-theme="dark" role="radio" aria-checked="false" data-i18n="themeDark">暗色舞台</button>
             <button class="seg-btn" type="button" data-default-theme="system" role="radio" aria-checked="false" data-i18n="themeSystem">跟随系统</button>
           </div>
+        </div>
+        <div class="field">
+          <label data-i18n="tipLinksMgrTitle">海外打赏链接</label>
+          <p class="item-sub tip-desc" data-i18n="tipLinksMgrDesc">支持 Buy Me a Coffee、Ko-fi、PayPal、Stripe 等 HTTPS 链接，最多 4 个</p>
+          <div id="tipLinksEditor" class="tip-links-editor"></div>
+          <button class="btn-sm" id="addTipLinkBtn" type="button" data-i18n="tipLinkAddBtn">添加打赏链接</button>
         </div>
         <button class="btn btn-primary full-width" id="saveSettingsBtn" type="button" data-i18n="saveSettingsBtn">保存设置</button>
       </div>
@@ -308,7 +358,7 @@
         </button>
         <div class="stage-title-wrap">
           <h2 class="stage-song-title" id="stageSongTitle">—</h2>
-          <span class="key-badge tabular" id="stageKeyBadge" hidden></span>
+          <span class="key-tag tabular" id="stageKeyBadge" hidden></span>
         </div>
         <button class="icon-btn" id="stageThemeBtn" type="button" aria-label="Theme">
           <svg class="icon" id="stageSunIcon" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -339,7 +389,6 @@
   </div>
 
   <div class="stage-body" id="stageBody">
-    <!-- Stage Tab 1: Lyrics & Chords -->
     <div class="stage-pane" id="stagePaneLyrics">
       <div class="prog-strip" id="stageProgStrip" hidden></div>
       <div class="cp-container" id="stageCpBox"></div>
@@ -349,7 +398,6 @@
       </div>
     </div>
 
-    <!-- Stage Tab 2: Guitar Sheets (PDF Canvas + Image Stack) -->
     <div class="stage-pane" id="stagePaneSheets" hidden>
       <div class="sheet-viewer-bar">
         <div class="btn-row">
@@ -368,7 +416,6 @@
       </div>
     </div>
 
-    <!-- Stage Tab 3: Edit Metadata / ChordPro / Upload Sheets -->
     <div class="stage-pane" id="stagePaneEdit" hidden>
       <div class="field">
         <label for="stEdTitle" data-i18n="fieldTitle">歌名</label>
@@ -426,7 +473,6 @@
     </div>
   </div>
 
-  <!-- Docked Thumb Control Bar (Lyrics Tab Only) -->
   <button class="back-top-btn stage-fab tabular" id="stageBackTopBtn" type="button" data-i18n-aria="backToTopAria" aria-label="回到顶部">
     <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
       <line x1="12" y1="19" x2="12" y2="5"></line>
@@ -449,7 +495,7 @@
       <div class="thumb-group">
         <button class="btn-sm accent" id="scrollToggleBtn" type="button" data-i18n="stageAutoScroll">滚屏</button>
         <button class="btn-sm tabular" id="scrollSpeedBtn" type="button">1×</button>
-        <span class="pill" id="wakePill" data-i18n="stageWakeManual">手动常亮</span>
+        <span class="status-tag" id="wakePill" data-i18n="stageWakeManual">手动常亮</span>
       </div>
     </div>
   </footer>
@@ -489,12 +535,24 @@
   </div>
 </div>
 
-<!-- Batch Import Bottom Sheet -->
+<!-- Multi-Format Batch Import & Starter Templates Bottom Sheet -->
 <div class="mask" id="importMask" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
   <div class="sheet">
     <div class="sheet-grabber" aria-hidden="true"></div>
     <h3 class="sheet-title" id="importModalTitle" data-i18n="importTitle">批量导入</h3>
-    <p class="gate-hint" data-i18n="importHint">每行一首：歌名 - 原唱 | 分类 | 调式备注</p>
+    <p class="gate-hint" data-i18n="importHintMulti">支持三类格式：每行「歌名 - 原唱 | 分类 | 调式」、CSV 表格或 JSON 数组</p>
+    <div class="template-row">
+      <select class="input" id="templateSelect" aria-label="Starter template">
+        <option value="cn-folk-pop" data-i18n="tplCnFolkPop">华语民谣流行（10首）</option>
+        <option value="en-acoustic" data-i18n="tplEnAcoustic">欧美原声弹唱（10首）</option>
+        <option value="jp-acoustic" data-i18n="tplJpAcoustic">日语弹唱精选（8首）</option>
+      </select>
+      <button class="btn-sm accent" id="applyTemplateBtn" type="button" data-i18n="importTemplateApply">导入模板</button>
+    </div>
+    <div class="field">
+      <input class="file-input-hidden" type="file" id="importFileInput" accept=".json,.csv,.txt,application/json,text/csv,text/plain">
+      <button class="btn-sm" id="importFileBtn" type="button" data-i18n="importUploadFile">选择 JSON / CSV 文件</button>
+    </div>
     <div class="field">
       <textarea class="textarea import-textarea" id="importText" placeholder="老男孩 - 筷子兄弟 | 民谣 | C调 · Capo 0" data-i18n-placeholder="importPlaceholder"></textarea>
     </div>
@@ -515,8 +573,11 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="/room-context.js"></script>
 <script src="/i18n.js"></script>
+<script src="/i18n-analytics.js"></script>
 <script src="/chordpro.js"></script>
+<script src="/host-analytics.js"></script>
 <script src="/host.js"></script>
 </body>
 </html>

@@ -11,23 +11,23 @@
 // - Stage settings, Tip QR, restart persistence & HOST_KEY env override
 
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-const require = createRequire(import.meta.url);
-const ChordPro = require('../public/chordpro.js');
-
 const DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const ChordPro = (() => {
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(DIR, 'public', 'chordpro.js'), 'utf8'), ctx);
+  return ctx.window.ChordPro;
+})();
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(DIR, 'package.json'), 'utf8')).version;
 const PORT = Number(process.env.PORT) || 3999;
 const BASE = `http://127.0.0.1:${PORT}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-test-'));
-const QUEUE_FILE = path.join(TMP, 'queue.json');
-const SONGS_FILE = path.join(TMP, 'songs.json');
-const SETTINGS_FILE = path.join(TMP, 'settings.json');
-const WISHLIST_FILE = path.join(TMP, 'wishlist.json');
+const DB_FILE = path.join(TMP, 'song-request.db');
 const SEED_SONGS = JSON.parse(fs.readFileSync(path.join(DIR, 'data', 'songs.json'), 'utf8'));
 
 let pass = 0;
@@ -43,7 +43,7 @@ function ok(name, cond, extra = '') {
 }
 
 function startServer(extraEnv = {}) {
-  const p = spawn('node', ['server.js'], {
+  const p = spawn('node', ['--no-warnings=ExperimentalWarning', 'server.js'], {
     cwd: DIR,
     env: {
       ...process.env,
@@ -63,7 +63,7 @@ function startServer(extraEnv = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function waitReady(getOut, tries = 60) {
+async function waitReady(getOut, tries = 120) {
   for (let i = 0; i < tries; i++) {
     if (getOut().includes('song-request v')) return true;
     await sleep(100);
@@ -165,18 +165,18 @@ try {
   const hRes = await fetch(`${BASE}/health`);
   const hJson = await hRes.json();
   ok(
-    'GET /health returns 200 with v2.0.4 schema',
+    `GET /health returns 200 with v${PKG_VERSION} schema`,
     hRes.status === 200 &&
       hJson.ok === true &&
       hJson.service === 'song-request' &&
-      hJson.version === '2.0.4' &&
+      hJson.version === PKG_VERSION &&
       typeof hJson.uptimeSec === 'number' &&
       typeof hJson.clients === 'number' &&
       typeof hJson.accepting === 'boolean',
     JSON.stringify(hJson)
   );
 
-  ok('First boot auto-seeds songs.json into empty DATA_DIR', fs.existsSync(SONGS_FILE));
+  ok('First boot auto-seeds song-request.db into empty DATA_DIR', fs.existsSync(DB_FILE));
 
   for (const [p, marker] of [
     ['/', 'id="audTabs"'],
@@ -199,10 +199,10 @@ try {
 
   const idxRes = await fetch(BASE + '/');
   const idxHtml = await idxRes.text();
-  ok('GET / injects ?v=2.0.4, includes #backTopBtn & #audCatalogBadge, and sets no-store Cache-Control',
+  ok(`GET / injects ?v=${PKG_VERSION}, includes #backTopBtn & #audCatalogBadge, and sets no-store Cache-Control`,
     idxRes.status === 200 &&
-      idxHtml.includes('/app.js?v=2.0.4') &&
-      idxHtml.includes('/tokens.css?v=2.0.4') &&
+      idxHtml.includes(`/app.js?v=${PKG_VERSION}`) &&
+      idxHtml.includes(`/tokens.css?v=${PKG_VERSION}`) &&
       idxHtml.includes('id="backTopBtn"') &&
       idxHtml.includes('id="audCatalogBadge"') &&
       (idxRes.headers.get('cache-control') || '').includes('no-store')
@@ -210,16 +210,16 @@ try {
 
   const hostHtmlRes = await fetch(BASE + '/host');
   const hostHtml = await hostHtmlRes.text();
-  ok('GET /host injects ?v=2.0.4 and includes #backTopBtn & #stageBackTopBtn',
+  ok(`GET /host injects ?v=${PKG_VERSION} and includes #backTopBtn & #stageBackTopBtn`,
     hostHtmlRes.status === 200 &&
-      hostHtml.includes('/host.js?v=2.0.4') &&
-      hostHtml.includes('/chordpro.js?v=2.0.4') &&
+      hostHtml.includes(`/host.js?v=${PKG_VERSION}`) &&
+      hostHtml.includes(`/chordpro.js?v=${PKG_VERSION}`) &&
       hostHtml.includes('id="backTopBtn"') &&
       hostHtml.includes('id="stageBackTopBtn"')
   );
 
   const unvJs = await fetch(BASE + '/app.js');
-  const verJs = await fetch(BASE + '/app.js?v=2.0.4');
+  const verJs = await fetch(BASE + `/app.js?v=${PKG_VERSION}`);
   ok('Unversioned /app.js returns Cache-Control: no-cache + ETag',
     unvJs.status === 200 && unvJs.headers.get('cache-control') === 'no-cache' && !!unvJs.headers.get('etag')
   );
@@ -454,7 +454,10 @@ try {
   ok('DELETE /api/songs/:id/sheets/:fileId removes PDF sheet', delSheet.status === 200 && (await delSheet.json()).sheets.length === 1);
 
   const delSong = await fetch(`${BASE}/api/songs/${promotedSongId}`, { method: 'DELETE', headers: authHeaders });
-  ok('DELETE /api/songs/:id removes song & cleans up sheet folder', delSong.status === 200 && !fs.existsSync(path.join(TMP, 'sheets', promotedSongId)));
+  ok(
+    'DELETE /api/songs/:id removes song & cleans up sheet folder',
+    delSong.status === 200 && !fs.existsSync(path.join(TMP, 'tenants', 't_default', 'sheets', promotedSongId))
+  );
 
   // ── 8. Restart Persistence & HOST_KEY Env Override ──
   console.log('\n[8] Restart Persistence & HOST_KEY Env Override');
@@ -464,7 +467,7 @@ try {
 
   proc.kill('SIGINT');
   await sleep(600);
-  ok('queue.json, settings.json & wishlist.json written on SIGINT', fs.existsSync(QUEUE_FILE) && fs.existsSync(SETTINGS_FILE) && fs.existsSync(WISHLIST_FILE));
+  ok('song-request.db persisted cleanly on SIGINT', fs.existsSync(DB_FILE) && fs.statSync(DB_FILE).size > 0);
 
   second = startServer();
   await waitReady(second.getOut);
