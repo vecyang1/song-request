@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { clean, timingSafeMatch } from '../core/sanitize.mjs';
 
 const STRIPE_API_BASE = 'https://api.stripe.com/v1';
+const DEFAULT_STRIPE_API_VERSION = '2026-04-22.dahlia';
 const STRIPE_TIMEOUT_MS = 10000;
 const WEBHOOK_TOLERANCE_SEC = 300;
 
@@ -43,12 +44,17 @@ export function verifyStripeSignature(rawBodyBuf, sigHeader, secret, {
 }
 
 function detectPaymentChannel(session) {
+  const explicit = clean(String(session?.payment_method_type || ''), 32).toLowerCase();
+  if (explicit === 'alipay') return 'stripe_alipay';
+  if (explicit === 'wechat_pay') return 'stripe_wechat_pay';
+  if (explicit === 'link') return 'stripe_link';
   const types = Array.isArray(session?.payment_method_types) ? session.payment_method_types : [];
   if (session?.payment_method_options?.wechat_pay && types.length === 1 && types[0] === 'wechat_pay') {
     return 'stripe_wechat_pay';
   }
   if (types.length === 1 && types[0] === 'alipay') return 'stripe_alipay';
   if (types.length === 1 && types[0] === 'wechat_pay') return 'stripe_wechat_pay';
+  if (types.length === 1 && types[0] === 'link') return 'stripe_link';
   return 'stripe_card';
 }
 
@@ -113,7 +119,7 @@ export function createBillingService({
     };
   }
 
-  async function createStripeCheckout({ tenant, user, planId, origin, uiMode = 'embedded' }) {
+  async function createStripeCheckout({ tenant, user, planId, origin, uiMode, currency: requestedCurrency }) {
     if (!config.stripe?.enabled || !config.stripe.secretKey) {
       return { ok: false, status: 503, code: 'stripe_not_configured', message: '在线支付暂未启用，可使用激活码开通' };
     }
@@ -129,27 +135,38 @@ export function createBillingService({
       return { ok: false, status: 400, code: 'invalid_plan', message: '请选择有效的付费时长方案' };
     }
 
-    const currency = (config.stripe.currency || 'usd').toLowerCase() === 'cny' ? 'cny' : 'usd';
+    const rawCurrency = clean(String(requestedCurrency || config.stripe.currency || 'usd'), 8).toLowerCase();
+    const currency = rawCurrency === 'cny' ? 'cny' : 'usd';
     const amountCents = currency === 'cny' ? plan.priceCnyCents : plan.priceUsdCents;
     if (!amountCents || amountCents <= 0) {
       return { ok: false, status: 400, code: 'invalid_plan_price', message: '该方案未配置价格' };
     }
 
     const baseOrigin = clean(String(origin || config.publicUrl || 'http://127.0.0.1:3000'), 256).replace(/\/+$/, '');
-    const modeUi = uiMode === 'hosted' ? 'hosted' : 'embedded';
+    const resolvedUi = uiMode === 'hosted'
+      ? 'hosted'
+      : (uiMode === 'embedded' ? 'embedded' : (config.stripe.checkoutUiMode || 'embedded'));
+    const modeUi = resolvedUi === 'hosted' ? 'hosted' : 'embedded';
+    if (modeUi === 'embedded' && !config.stripe.publishableKey) {
+      return { ok: false, status: 503, code: 'stripe_publishable_key_missing', message: '在线支付配置不完整，稍后重试' };
+    }
+
     const params = new URLSearchParams();
     params.set('mode', 'payment');
     params.set('client_reference_id', tenant.id);
     if (user?.email) params.set('customer_email', user.email);
 
-    const methods = Array.isArray(config.stripe.paymentMethods) && config.stripe.paymentMethods.length > 0
-      ? config.stripe.paymentMethods
-      : ['card'];
-    methods.forEach((m, idx) => {
-      params.set(`payment_method_types[${idx}]`, m);
-    });
-    if (methods.includes('wechat_pay')) {
-      params.set('payment_method_options[wechat_pay][client]', 'web');
+    const explicitMethods = Array.isArray(config.stripe.paymentMethods)
+      ? config.stripe.paymentMethods.filter(Boolean)
+      : [];
+    const useDynamicMethods = config.stripe.paymentMethodsMode === 'auto' || explicitMethods.length === 0;
+    if (!useDynamicMethods) {
+      explicitMethods.forEach((m, idx) => {
+        params.set(`payment_method_types[${idx}]`, m);
+      });
+      if (explicitMethods.includes('wechat_pay')) {
+        params.set('payment_method_options[wechat_pay][client]', 'web');
+      }
     }
 
     params.set('line_items[0][quantity]', '1');
@@ -164,7 +181,8 @@ export function createBillingService({
     params.set('metadata[plan_id]', plan.id);
 
     if (modeUi === 'embedded') {
-      params.set('ui_mode', 'embedded');
+      // Stripe API 2026-04-22.dahlia renamed ui_mode=embedded -> embedded_page.
+      params.set('ui_mode', 'embedded_page');
       params.set('redirect_on_completion', 'if_required');
       params.set('return_url', `${baseOrigin}/app?tab=billing&checkout=success&room=${encodeURIComponent(tenant.id)}&session_id={CHECKOUT_SESSION_ID}`);
     } else {
@@ -172,6 +190,7 @@ export function createBillingService({
       params.set('cancel_url', `${baseOrigin}/app?tab=billing&room=${encodeURIComponent(tenant.id)}`);
     }
 
+    const stripeApiVersion = config.stripe.apiVersion || DEFAULT_STRIPE_API_VERSION;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error('stripe_timeout')), STRIPE_TIMEOUT_MS);
     try {
@@ -181,6 +200,7 @@ export function createBillingService({
           Authorization: `Bearer ${config.stripe.secretKey}`,
           'Content-Type': 'application/x-www-form-urlencoded',
           Accept: 'application/json',
+          'Stripe-Version': stripeApiVersion,
         },
         body: params.toString(),
         signal: controller.signal,
@@ -219,9 +239,10 @@ export function createBillingService({
         status: 200,
         sessionId: data.id,
         clientSecret: data.client_secret || null,
-        checkoutUrl: data.url || null,
+        checkoutUrl: modeUi === 'hosted' ? (data.url || null) : null,
         publishableKey: config.stripe.publishableKey || '',
         uiMode: modeUi,
+        mode: modeUi,
         amountCents,
         currency: currency.toUpperCase(),
         orderId: order.id,
@@ -232,6 +253,63 @@ export function createBillingService({
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // Read-only post-return status check for /app?tab=billing&session_id=cs_...
+  // NEVER mutates orders or grants entitlements; webhook remains the sole fulfillment authority.
+  async function getStripeCheckoutStatus({ sessionId, order }) {
+    if (!order) {
+      return { ok: false, status: 404, code: 'order_not_found' };
+    }
+    if (order.status === 'paid') {
+      return {
+        ok: true,
+        status: 200,
+        sessionId,
+        fulfilled: true,
+        orderStatus: order.status,
+        stripeStatus: 'complete',
+        paymentStatus: 'paid',
+      };
+    }
+
+    let stripeStatus = null;
+    let paymentStatus = 'unpaid';
+    if (config.stripe?.enabled && config.stripe.secretKey && sessionId) {
+      const stripeApiVersion = config.stripe.apiVersion || DEFAULT_STRIPE_API_VERSION;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error('stripe_timeout')), STRIPE_TIMEOUT_MS);
+      try {
+        const resp = await fetchImpl(`${STRIPE_API_BASE}/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${config.stripe.secretKey}`,
+            Accept: 'application/json',
+            'Stripe-Version': stripeApiVersion,
+          },
+          signal: controller.signal,
+        });
+        if (resp.ok) {
+          const data = await resp.json().catch(() => ({}));
+          if (typeof data?.status === 'string') stripeStatus = data.status;
+          if (typeof data?.payment_status === 'string') paymentStatus = data.payment_status;
+        }
+      } catch {
+        // Non-fatal: fall back cleanly to local DB order status
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      sessionId,
+      fulfilled: false,
+      orderStatus: order.status,
+      stripeStatus,
+      paymentStatus,
+    };
   }
 
   async function verifyAndProcessStripeWebhook(rawBodyBuf, sigHeader, { nowSec } = {}) {
@@ -340,6 +418,7 @@ export function createBillingService({
   return {
     redeemCode,
     createStripeCheckout,
+    getStripeCheckoutStatus,
     verifyStripeSignature,
     verifyAndProcessStripeWebhook,
   };

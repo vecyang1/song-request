@@ -13,6 +13,61 @@
     storageKey: function (k) { return k; },
   };
 
+  var COVER_BY_GENRE = [
+    { re: /民谣|folk|フォーク|校园|吉他/i, src: '/assets/cover-folk.webp' },
+    { re: /流行|pop|ポップ|情歌|华语/i, src: '/assets/cover-pop.webp' },
+    { re: /摇滚|rock|ロック|乐队|金属/i, src: '/assets/cover-rock.webp' },
+    { re: /日|jp|city\s*pop|anime|动漫|邦楽|j-?pop/i, src: '/assets/cover-jp.webp' },
+    { re: /英|en|欧美|洋楽|acoustic|country|jazz|blues/i, src: '/assets/cover-en.webp' },
+    { re: /独立|indie|r&b|灵魂|粤|怀旧|爵士|古风|电子/i, src: '/assets/cover-indie.webp' },
+  ];
+  var FALLBACK_COVERS = [
+    '/assets/cover-folk.webp',
+    '/assets/cover-pop.webp',
+    '/assets/cover-rock.webp',
+    '/assets/cover-indie.webp',
+    '/assets/cover-jp.webp',
+    '/assets/cover-en.webp',
+  ];
+
+  function resolveSongCover(song) {
+    var tag = String((song && song.tag) || '').trim();
+    for (var i = 0; i < COVER_BY_GENRE.length; i++) {
+      if (COVER_BY_GENRE[i].re.test(tag)) return COVER_BY_GENRE[i].src;
+    }
+    var seed = String((song && (song.id || song.title)) || '0');
+    var h = 0;
+    for (var j = 0; j < seed.length; j++) h = ((h << 5) - h + seed.charCodeAt(j)) | 0;
+    return FALLBACK_COVERS[Math.abs(h) % FALLBACK_COVERS.length];
+  }
+
+  function makeCoverImg(src, cls, size) {
+    var img = document.createElement('img');
+    img.className = cls;
+    img.src = src;
+    img.alt = '';
+    img.width = size;
+    img.height = size;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    return img;
+  }
+
+  function makeEqNode() {
+    var eq = el('span', 'eq');
+    eq.setAttribute('aria-hidden', 'true');
+    eq.appendChild(document.createElement('i'));
+    eq.appendChild(document.createElement('i'));
+    eq.appendChild(document.createElement('i'));
+    return eq;
+  }
+
+  function formatRank(n) {
+    var num = Number(n) || 0;
+    if (!num) return '-';
+    return num < 10 ? ('0' + num) : String(num);
+  }
+
   function el(tag, cls, text) {
     var node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -120,10 +175,10 @@
   function renderThemeToggle() {
     if (!THEME) return;
     var isDark = THEME.get() === 'dark';
-    $('themeIconSun').hidden = !isDark;
-    $('themeIconMoon').hidden = isDark;
-    $('stageSunIcon').hidden = !isDark;
-    $('stageMoonIcon').hidden = isDark;
+    $('themeIconSun').toggleAttribute('hidden', !isDark);
+    $('themeIconMoon').toggleAttribute('hidden', isDark);
+    $('stageSunIcon').toggleAttribute('hidden', !isDark);
+    $('stageMoonIcon').toggleAttribute('hidden', isDark);
     var lbl = I18N.t(isDark ? 'themeToggleLight' : 'themeToggleDark');
     $('themeBtn').setAttribute('aria-label', lbl);
     $('stageThemeBtn').setAttribute('aria-label', lbl);
@@ -285,44 +340,68 @@
     pb.textContent = '';
     if (state.nowPlaying) {
       var np = allQ.find(function (r) { return r.id === state.nowPlaying.id; }) || state.nowPlaying;
-      var card = el('div', 'qrow playing');
-      var main = el('div', 'qrow-main');
-      var rank = el('div', 'rank-badge tabular');
-      rank.appendChild(svgNoteIcon());
-      main.appendChild(rank);
+      var linkedSong = findSongByQueueItem(np);
+      var deck = el('div', 'host-vinyl-deck is-live');
 
-      var info = el('div', 'item-body');
-      var titleLine = el('div', 'item-title');
-      titleLine.appendChild(el('span', '', np.title));
-      if (np.keyNote) titleLine.appendChild(el('span', 'key-badge teleprompter tabular', np.keyNote));
+      var head = el('div', 'host-deck-head');
+      var disc = el('div', 'vinyl-disc vinyl-disc-host is-spinning');
+      disc.setAttribute('aria-hidden', 'true');
+      disc.appendChild(makeCoverImg(resolveSongCover(linkedSong || np), 'vinyl-disc-art', 40));
+      head.appendChild(disc);
+
+      var info = el('div', 'host-deck-info');
+      var liveLine = el('div', 'host-deck-live-line');
+      liveLine.appendChild(makeEqNode());
+      liveLine.appendChild(el('span', '', I18N.t('sectionPlaying')));
+      info.appendChild(liveLine);
+
+      var titleLine = el('div', 'host-deck-title-row');
+      titleLine.appendChild(el('span', 'host-deck-title', np.title));
+      if (np.keyNote) titleLine.appendChild(el('span', 'key-tag teleprompter tabular', np.keyNote));
       info.appendChild(titleLine);
 
       var parts = [];
       if (np.artist) parts.push(np.artist);
       if (np.requester || np.nickname) parts.push(np.requester || np.nickname);
       if (np.note || np.message) parts.push(np.note || np.message);
-      info.appendChild(el('div', 'item-sub', parts.join(' · ')));
-      main.appendChild(info);
-      card.appendChild(main);
+      if (parts.length) info.appendChild(el('div', 'item-sub', parts.join(' · ')));
+      head.appendChild(info);
+      deck.appendChild(head);
 
-      var grid = el('div', 'now-acts-grid');
-      var linkedSong = findSongByQueueItem(np);
-      grid.appendChild(mkBtn(I18N.t('actStageOpen'), 'btn btn-primary', function () {
+      var actionsWrap = el('div', 'host-deck-actions');
+      var primaryRow = el('div', 'host-deck-primary');
+      var stageBtn = mkBtn(I18N.t('actStageOpen'), 'btn btn-primary', function () {
         if (linkedSong) openStage(linkedSong.id, np.id);
-      }));
-      grid.appendChild(mkBtn(I18N.t(wait.length > 0 ? 'actDoneNext' : 'actDoneOnly'), 'btn btn-ok-solid', function () {
+      });
+      if (!linkedSong) stageBtn.disabled = true;
+      primaryRow.appendChild(stageBtn);
+      primaryRow.appendChild(mkBtn(I18N.t(wait.length > 0 ? 'actDoneNext' : 'actDoneOnly'), 'btn btn-ok-solid', function () {
         return finishAndNext();
       }));
-      grid.appendChild(mkBtn(I18N.t('actCancelLive'), 'btn btn-danger', function () {
-        return queueAction(np.id, 'cancel', I18N.t('toastCancelledLive', { title: np.title }));
-      }));
-      grid.appendChild(mkBtn(I18N.t('actRequeue'), 'btn btn-ghost', function () {
+      actionsWrap.appendChild(primaryRow);
+
+      var secondaryRow = el('div', 'host-deck-secondary');
+      secondaryRow.appendChild(mkBtn(I18N.t('actRequeue'), 'btn btn-ghost', function () {
         return queueAction(np.id, 'requeue');
       }));
-      card.appendChild(grid);
-      pb.appendChild(card);
+      secondaryRow.appendChild(mkBtn(I18N.t('actCancelLive'), 'btn btn-danger-ghost', function () {
+        return queueAction(np.id, 'cancel', I18N.t('toastCancelledLive', { title: np.title }));
+      }));
+      actionsWrap.appendChild(secondaryRow);
+
+      deck.appendChild(actionsWrap);
+      pb.appendChild(deck);
     } else {
-      pb.appendChild(el('div', 'empty', I18N.t('emptyPlaying')));
+      var idleDeck = el('div', 'host-vinyl-deck is-idle');
+      var idleDisc = el('div', 'vinyl-disc vinyl-disc-sm');
+      idleDisc.setAttribute('aria-hidden', 'true');
+      idleDisc.appendChild(makeCoverImg('/assets/stage-cover.webp', 'vinyl-disc-art', 26));
+      idleDeck.appendChild(idleDisc);
+      var idleCopy = el('div', 'host-deck-idle-copy');
+      idleCopy.appendChild(el('div', 'host-deck-idle-title', I18N.t('emptyPlaying')));
+      idleCopy.appendChild(el('div', 'item-sub', I18N.t('emptyPlayingHint')));
+      idleDeck.appendChild(idleCopy);
+      pb.appendChild(idleDeck);
     }
 
     var wb = $('waitBox');
@@ -331,15 +410,17 @@
       wb.appendChild(el('div', 'empty', I18N.t('emptyWaiting')));
     } else {
       wait.forEach(function (r) {
+        var linked = findSongByQueueItem(r);
         var row = el('div', 'qrow');
         var main = el('div', 'qrow-main');
-        main.appendChild(el('div', 'rank-badge tabular', String(r.position || '-')));
+        main.appendChild(el('span', 'track-rank tabular', formatRank(r.position)));
+        main.appendChild(makeCoverImg(resolveSongCover(linked || r), 'track-art-sm', 42));
 
         var info = el('div', 'item-body');
         var titleLine = el('div', 'item-title');
         titleLine.appendChild(el('span', '', r.title));
-        if (r.keyNote) titleLine.appendChild(el('span', 'key-badge teleprompter tabular', r.keyNote));
-        if (r.hasLyrics || r.sheetCount > 0) titleLine.appendChild(el('span', 'sheet-badge', I18N.t('sheetHasBadge')));
+        if (r.keyNote) titleLine.appendChild(el('span', 'key-tag teleprompter tabular', r.keyNote));
+        if (r.hasLyrics || r.sheetCount > 0) titleLine.appendChild(el('span', 'sheet-flag', I18N.t('sheetHasBadge')));
         info.appendChild(titleLine);
 
         var meta = [];
@@ -352,7 +433,6 @@
         row.appendChild(main);
 
         var acts = el('div', 'qrow-acts');
-        var linked = findSongByQueueItem(r);
         acts.appendChild(mkBtn(I18N.t('actPlay'), 'btn-sm live-solid', function () {
           return queueAction(r.id, 'play');
         }));
@@ -378,15 +458,17 @@
       db.appendChild(el('div', 'empty', I18N.t('emptyDone')));
     } else {
       done.forEach(function (r) {
+        var linkedDone = findSongByQueueItem(r);
         var row = el('div', 'qrow done');
         var main = el('div', 'qrow-main');
+        main.appendChild(makeCoverImg(resolveSongCover(linkedDone || r), 'track-art-sm', 40));
         var info = el('div', 'item-body');
         var tLine = el('div', 'item-title');
         tLine.appendChild(el('span', '', r.title));
         var tagKey = r.status === 'cancelled'
           ? 'statusCancelledTag'
           : (r.status === 'skipped' ? 'statusSkippedTag' : 'statusDoneTag');
-        tLine.appendChild(el('span', 'pill', I18N.t(tagKey)));
+        tLine.appendChild(el('span', 'status-flag', I18N.t(tagKey)));
         info.appendChild(tLine);
         var sub = [];
         if (r.artist) sub.push(r.artist);
@@ -663,17 +745,21 @@
 
       var mainBtn = el('button', 'host-song-main');
       mainBtn.type = 'button';
-      var titleRow = el('div', 'item-title');
+      mainBtn.appendChild(makeCoverImg(resolveSongCover(s), 'track-art-sm', 42));
+
+      var body = el('span', 'item-body');
+      var titleRow = el('span', 'item-title');
       titleRow.appendChild(el('span', '', s.title));
-      if (s.keyNote) titleRow.appendChild(el('span', 'key-badge tabular', s.keyNote));
-      if (s.hasLyrics || s.sheetCount > 0) titleRow.appendChild(el('span', 'sheet-badge', I18N.t('sheetHasBadge')));
-      mainBtn.appendChild(titleRow);
+      if (s.keyNote) titleRow.appendChild(el('span', 'key-tag tabular', s.keyNote));
+      if (s.hasLyrics || s.sheetCount > 0) titleRow.appendChild(el('span', 'sheet-flag', I18N.t('sheetHasBadge')));
+      body.appendChild(titleRow);
 
       var subParts = [];
       if (s.artist) subParts.push(s.artist);
       if (s.tag) subParts.push(I18N.tagLabel(s.tag));
       if (!isEnabled) subParts.push(I18N.t('badgeHidden'));
-      mainBtn.appendChild(el('div', 'item-sub', subParts.join(' · ') || '—'));
+      body.appendChild(el('span', 'item-sub', subParts.join(' · ') || '—'));
+      mainBtn.appendChild(body);
       mainBtn.addEventListener('click', function () { openStage(s.id, null); });
       row.appendChild(mainBtn);
 
@@ -725,11 +811,11 @@
       var info = el('div', 'item-body');
       var tLine = el('div', 'item-title');
       tLine.appendChild(el('span', '', w.title));
-      tLine.appendChild(el('span', 'pill pill-accent tabular', I18N.t('wishVotes', { n: w.votes || 1 })));
+      tLine.appendChild(el('span', 'status-flag is-accent tabular', I18N.t('wishVotes', { n: w.votes || 1 })));
       var stKey = w.status === 'learning' ? 'wishStatusLearning'
         : (w.status === 'learned' ? 'wishStatusLearned'
           : (w.status === 'dismissed' ? 'wishStatusDismissed' : 'wishStatusPending'));
-      tLine.appendChild(el('span', 'pill', I18N.t(stKey)));
+      tLine.appendChild(el('span', 'status-flag', I18N.t(stKey)));
       info.appendChild(tLine);
 
       var sub = [];
@@ -986,7 +1072,7 @@
         });
       }));
     } else {
-      left.appendChild(el('span', 'pill', I18N.t('stageReviewMode')));
+      left.appendChild(el('span', 'status-flag', I18N.t('stageReviewMode')));
     }
     row.appendChild(left);
 

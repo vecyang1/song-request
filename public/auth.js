@@ -42,8 +42,8 @@
     var isDark = THEME.get() === 'dark';
     var sun = $('themeIconSun');
     var moon = $('themeIconMoon');
-    if (sun) sun.hidden = !isDark;
-    if (moon) moon.hidden = isDark;
+    if (sun) sun.toggleAttribute('hidden', !isDark);
+    if (moon) moon.toggleAttribute('hidden', isDark);
     var btn = $('themeBtn');
     if (btn) btn.setAttribute('aria-label', tr(isDark ? 'themeToggleLight' : 'themeToggleDark'));
   }
@@ -186,11 +186,11 @@
       mBtns[i].setAttribute('aria-selected', act ? 'true' : 'false');
     }
 
-    var methBtns = document.querySelectorAll('#loginMethodTabs .tab');
+    // Quiet inline method toggle: show only the alternate sign-in method link underneath the active form
+    var methBtns = document.querySelectorAll('#loginMethodTabs [data-method]');
     for (var j = 0; j < methBtns.length; j++) {
       var mAct = methBtns[j].getAttribute('data-method') === activeMethod;
-      methBtns[j].classList.toggle('active', mAct);
-      methBtns[j].setAttribute('aria-selected', mAct ? 'true' : 'false');
+      methBtns[j].hidden = mAct;
     }
 
     $('paneLogin').hidden = activeMode !== 'login';
@@ -290,7 +290,7 @@
     })(modeBtns[i]);
   }
 
-  var methodBtns = document.querySelectorAll('#loginMethodTabs .tab');
+  var methodBtns = document.querySelectorAll('#loginMethodTabs [data-method]');
   for (var j = 0; j < methodBtns.length; j++) {
     (function (btn) {
       btn.addEventListener('click', function () {

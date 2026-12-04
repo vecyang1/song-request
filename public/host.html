@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/analytics.css">
 </head>
-<body>
+<body class="page-host">
 <div class="wrap wrap-wide">
 
   <header class="topbar topbar-host">
@@ -52,6 +52,11 @@
   </header>
 
   <section id="gate" class="card gate-card" hidden>
+    <div class="gate-vinyl-emblem" aria-hidden="true">
+      <div class="vinyl-disc vinyl-disc-gate">
+        <img class="vinyl-disc-art" src="/assets/stage-cover.webp" alt="" width="34" height="34" decoding="async">
+      </div>
+    </div>
     <h2 class="sheet-title" data-i18n="gateTitle">登录控制台</h2>
     <p class="gate-hint" data-i18n="gateHint">输入密钥进入控制台</p>
     <form id="loginForm" method="post" action="/api/auth/login">
@@ -137,7 +142,7 @@
       </div>
     </section>
 
-    <nav class="tabs tabs-6" id="hostTabs" role="tablist">
+    <nav class="nav-tabs-underline tabs-6" id="hostTabs" role="tablist">
       <button class="tab active" data-tab="queue" type="button" role="tab" aria-selected="true">
         <span data-i18n="tabQueue">排队</span>
         <span class="tab-count tabular" id="tabQueueBadge" hidden></span>
@@ -187,7 +192,7 @@
     <section id="tab-songs" hidden>
       <div class="toolbar-stack">
         <div class="toolbar-search-row">
-          <div class="search-box">
+          <div class="search-box search-capsule">
             <svg class="icon search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -217,7 +222,7 @@
         </div>
       </div>
 
-      <div class="song-list" id="songBox"></div>
+      <div class="track-list host-track-list" id="songBox"></div>
       <div class="empty" id="songEmpty" hidden data-i18n="emptySongs">无匹配曲目</div>
     </section>
 
@@ -378,7 +383,7 @@
   </header>
 
   <div class="stage-tabs-wrap">
-    <nav class="tabs" id="stageTabs" role="tablist">
+    <nav class="nav-tabs-underline" id="stageTabs" role="tablist">
       <button class="tab active" type="button" role="tab" data-stage-tab="lyrics" aria-selected="true" data-i18n="stageTabLyrics">歌词和弦</button>
       <button class="tab" type="button" role="tab" data-stage-tab="sheets" aria-selected="false">
         <span data-i18n="stageTabSheets">吉他谱</span>

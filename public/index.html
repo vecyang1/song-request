@@ -10,98 +10,130 @@
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/analytics.css">
 </head>
-<body>
-<div class="wrap">
+<body class="page-audience">
 
-  <header class="topbar">
-    <div class="brand">
-      <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 18V5l12-2v13"></path>
-        <circle cx="6" cy="18" r="3"></circle>
-        <circle cx="18" cy="16" r="3"></circle>
-      </svg>
-      <h1 class="brand-title" data-i18n="brandAudience">现场点歌</h1>
-    </div>
-    <div class="top-actions">
-      <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme">
-        <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2"></path><path d="M12 20v2"></path>
-          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
-          <path d="M2 12h2"></path><path d="M20 12h2"></path>
-          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
-        </svg>
-        <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
-        </svg>
-      </button>
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
-        <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
-        <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+<header class="stage-hero">
+  <div class="stage-hero-bg" aria-hidden="true">
+    <img class="stage-hero-backdrop" src="/assets/stage-cover.webp" alt="" width="640" height="640" decoding="async">
+    <div class="stage-hero-wash"></div>
+  </div>
+
+  <div class="stage-hero-inner">
+    <div class="stage-topbar">
+      <div class="stage-live-dot-wrap">
+        <span class="conn" id="conn"><span class="conn-dot"></span><span id="connText" data-i18n="connected">实时</span></span>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn icon-btn-subtle" id="themeBtn" type="button" aria-label="Theme">
+          <svg class="icon" id="themeIconSun" hidden aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2"></path><path d="M12 20v2"></path>
+            <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+            <path d="M2 12h2"></path><path d="M20 12h2"></path>
+            <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+          </svg>
+          <svg class="icon" id="themeIconMoon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+        <div class="lang-switch lang-switch-subtle" role="group" aria-label="Language">
+          <button class="lang-btn active" type="button" data-lang="zh" aria-pressed="true">中</button>
+          <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+          <button class="lang-btn" type="button" data-lang="ja" aria-pressed="false">日本語</button>
+        </div>
       </div>
     </div>
-  </header>
+
+    <div class="playlist-head">
+      <div class="vinyl-sleeve" aria-hidden="true">
+        <div class="vinyl-sleeve-disc"></div>
+        <img class="vinyl-sleeve-cover" src="/assets/stage-cover.webp" alt="" width="124" height="124" fetchpriority="high">
+      </div>
+      <div class="playlist-meta">
+        <h1 class="brand-title stage-title" data-i18n="brandAudience">现场点歌</h1>
+        <div class="playlist-status-line tabular">
+          <span class="status-dot-label is-open" id="openBadge" data-i18n="openBadge">开放中</span>
+          <span class="meta-sep" id="stageTotalSep" hidden aria-hidden="true">·</span>
+          <span id="stageSongTotal"></span>
+          <span class="meta-sep" id="stageQueueSep" hidden aria-hidden="true">·</span>
+          <span id="stageQueueStat" hidden></span>
+        </div>
+        <div class="playlist-quick-actions">
+          <button class="quick-act-btn" id="quickSearchBtn" type="button">
+            <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <span data-i18n="quickSearch">搜歌</span>
+          </button>
+          <button class="quick-act-btn" id="quickWishBtn" type="button">
+            <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V5l12-2v13"></path>
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="18" cy="16" r="3"></circle>
+            </svg>
+            <span data-i18n="quickWish">想听</span>
+          </button>
+          <button class="quick-act-btn" id="quickTipBtn" type="button" hidden>
+            <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 8h1a4 4 0 1 1 0 8h-1"></path>
+              <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"></path>
+              <line x1="6" y1="2" x2="6" y2="4"></line>
+              <line x1="10" y1="2" x2="10" y2="4"></line>
+              <line x1="14" y1="2" x2="14" y2="4"></line>
+            </svg>
+            <span data-i18n="quickTip">打赏</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap wrap-audience">
 
   <div class="status-banner" id="roomStatusBanner" hidden role="status"></div>
 
-  <button class="live-strip" id="now" type="button" aria-live="polite">
-    <div class="live-strip-row">
-      <div class="live-strip-main">
-        <span id="openBadge" class="status-tag tag-ok" data-i18n="openBadge">开放中</span>
-        <span class="eq" id="nowEq" hidden aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="live-strip-idle" id="nowIdle" data-i18n="nowIdleOpen">暂未排队</span>
-        <span class="live-strip-title" id="nowTitle" hidden></span>
-      </div>
-      <div class="live-strip-right">
-        <span class="status-tag tag-accent tabular" id="myRankPill" hidden></span>
-        <span class="live-strip-link" id="viewQueueHint" hidden data-i18n="viewQueueLink">查看排队 ›</span>
-        <span class="conn" id="conn"><span class="conn-dot"></span><span id="connText" data-i18n="connected">实时</span></span>
-      </div>
-    </div>
-    <div class="live-strip-sub" id="nowSub" hidden data-clarity-mask="true">
-      <span id="nowArtist"></span>
-      <span class="tabular" id="nowSubRight"></span>
-    </div>
-  </button>
-
-  <nav class="tabs" id="audTabs" role="tablist">
+  <nav class="nav-tabs-underline" id="audTabs" role="tablist">
     <button class="tab active" type="button" role="tab" data-aud-tab="catalog" aria-selected="true">
       <span data-i18n="audTabCatalog">点歌单</span>
       <span class="tab-count tabular" id="audCatalogBadge" hidden></span>
     </button>
     <button class="tab" type="button" role="tab" data-aud-tab="queue" aria-selected="false">
-      <span data-i18n="audTabQueue">当前排队</span>
+      <span data-i18n="audTabQueue">排队</span>
       <span class="tab-count tabular" id="audQueueBadge" hidden></span>
     </button>
     <button class="tab" type="button" role="tab" data-aud-tab="mine" aria-selected="false">
-      <span data-i18n="audTabMine">我的点歌</span>
+      <span data-i18n="audTabMine">我的</span>
       <span class="tab-count tabular" id="audMineBadge">0/3</span>
     </button>
   </nav>
 
   <!-- Tab 1: Catalog -->
   <section id="audTabCatalog">
-    <div class="search-box has-count">
+    <div class="search-box search-capsule has-count">
       <svg class="icon search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="11" cy="11" r="8"></circle>
         <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
       </svg>
-      <input class="input" type="search" id="q" placeholder="搜歌名或原唱" data-i18n-placeholder="searchPlaceholder" autocomplete="off">
+      <input class="input" type="search" id="q" placeholder="搜索歌名或歌手" data-i18n-placeholder="searchPlaceholder" autocomplete="off">
       <span class="search-count tabular" id="songCount"></span>
     </div>
 
-    <div class="cat-filters" id="chips" role="tablist"></div>
+    <div class="genre-strip" id="chips" role="tablist"></div>
 
-    <div class="song-list" id="songs"></div>
+    <div class="track-list" id="songs"></div>
     <div class="empty" id="noResult" hidden>
       <span data-i18n="noSongsFound">歌单里暂未找到这首歌</span>
       <button class="btn-sm accent" id="noResultWishBtn" type="button"></button>
     </div>
 
-    <div class="wish-banner" id="wishBanner">
-      <span class="wish-banner-text" data-i18n="wishPromptLine">没找到想听的歌？</span>
-      <button class="btn-sm accent" id="openWishBtn" type="button" data-i18n="wishTrigger">提个歌名</button>
+    <div class="wish-inline" id="wishBanner">
+      <span class="wish-inline-text" data-i18n="wishPromptLine">歌单里没有？</span>
+      <button class="wish-inline-btn" id="openWishBtn" type="button">
+        <span data-i18n="wishTrigger">提个歌名</span>
+        <span aria-hidden="true">›</span>
+      </button>
     </div>
 
     <section class="card tip-card" id="tipCard" hidden>
@@ -122,7 +154,7 @@
       <div class="tip-links-row" id="tipLinksRow" hidden></div>
     </section>
 
-    <footer class="foot-note" id="footNote" data-i18n="footerAudience">按公平轮转排序 · 每人最多 3 首</footer>
+    <footer class="foot-note" id="footNote" data-i18n="footerAudience">公平轮转 · 每人最多 3 首</footer>
     <nav class="room-footer-links" aria-label="Platform links">
       <a class="room-foot-link" id="footCreateLink" href="/start" data-i18n="footerCreateStage">创建你的点歌台</a>
       <span aria-hidden="true">·</span>
@@ -137,7 +169,7 @@
       <h2 class="section-title" data-i18n="sectionWaiting">待唱队列</h2>
       <span class="section-meta tabular" id="pubQueueCount"></span>
     </div>
-    <div class="song-list" id="pubQueueList" data-clarity-mask="true"></div>
+    <div class="track-list" id="pubQueueList" data-clarity-mask="true"></div>
     <div class="empty" id="pubQueueEmpty" hidden data-i18n="queueWaitingEmpty">暂无排队曲目</div>
     <p class="foot-note" id="fairNote"></p>
   </section>
@@ -148,7 +180,7 @@
       <strong id="mineQuotaText"></strong>
       <span id="mineQuotaHint"></span>
     </div>
-    <div class="song-list" id="mineList" data-clarity-mask="true"></div>
+    <div class="track-list" id="mineList" data-clarity-mask="true"></div>
     <div class="empty" id="mineEmptyBox" hidden>
       <span data-i18n="mineEmpty">你还没有点歌</span>
       <button class="btn btn-primary" id="mineGoPickBtn" type="button" data-i18n="goPickSong">去选一首</button>
@@ -213,6 +245,38 @@
     </div>
   </div>
 </div>
+
+<!-- Floating Frosted-Glass Spinning Vinyl Mini-Bar -->
+<button class="vinyl-minibar" id="now" type="button" aria-live="polite">
+  <span class="vinyl-disc" id="minibarVinyl" aria-hidden="true">
+    <img class="vinyl-disc-art" id="minibarArt" src="/assets/stage-cover.webp" alt="" width="26" height="26" decoding="async">
+  </span>
+  <span class="minibar-text">
+    <span class="minibar-line-1">
+      <span class="minibar-idle" id="nowIdle" data-i18n="nowIdleOpen">点一首开始今晚的歌单</span>
+      <span class="minibar-title" id="nowTitle" hidden></span>
+    </span>
+    <span class="minibar-line-2" id="nowSub" hidden data-clarity-mask="true">
+      <span class="minibar-artist" id="nowArtist"></span>
+      <span class="minibar-mine tabular" id="myRankPill" hidden></span>
+      <span class="minibar-sub-right tabular" id="nowSubRight" hidden></span>
+    </span>
+  </span>
+  <span class="minibar-tail">
+    <span class="eq" id="nowEq" hidden aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="minibar-queue-wrap" id="viewQueueHint">
+      <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="8" y1="6" x2="21" y2="6"></line>
+        <line x1="8" y1="12" x2="21" y2="12"></line>
+        <line x1="8" y1="18" x2="21" y2="18"></line>
+        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+      </svg>
+      <span class="minibar-queue-num tabular" id="minibarQueueCount" hidden></span>
+    </span>
+  </span>
+</button>
 
 <button class="back-top-btn tabular" id="backTopBtn" type="button" data-i18n-aria="backToTopAria" aria-label="回到顶部">
   <svg class="icon icon-sm" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">

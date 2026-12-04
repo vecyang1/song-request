@@ -6,7 +6,21 @@
   var THEME = window.SR_THEME;
 
   var VALID_TABS = ['rooms', 'billing', 'account'];
+  var FALLBACK_COVERS = [
+    '/assets/cover-folk.webp',
+    '/assets/cover-pop.webp',
+    '/assets/cover-rock.webp',
+    '/assets/cover-indie.webp',
+    '/assets/cover-jp.webp',
+    '/assets/cover-en.webp',
+  ];
+  var CHECKOUT_POLL_INTERVAL_MS = 1500;
+  var CHECKOUT_POLL_MAX_MS = 20000;
+  var STRIPE_SCRIPT_TIMEOUT_MS = 15000;
+  var SESSION_ID_RE = /^cs_(live|test)_[A-Za-z0-9_]+$/;
+
   var activeTab = 'rooms';
+  var activeCurrency = 'cny';
   var user = null;
   var isOwner = false;
   var rooms = [];
@@ -24,6 +38,7 @@
 
   var selectedRoomId = '';
   var highlightedPlanId = '';
+  var pendingReturnSessionId = '';
   var createLocale = 'zh';
   var createTheme = 'light';
   var createTemplate = 'cn-folk-pop';
@@ -31,6 +46,9 @@
   var slugState = 'idle'; // 'idle' | 'checking' | 'ok' | 'taken' | 'bad'
   var pendingDeleteRoom = null;
   var embeddedCheckoutInstance = null;
+  var stripeScriptPromise = null;
+  var checkoutPollTimer = null;
+  var checkoutPollRunId = 0;
   var toastTimer = null;
 
   function lookupExtra(key) {
@@ -63,6 +81,16 @@
     if (cls) node.className = cls;
     if (text !== undefined && text !== null) node.textContent = text;
     return node;
+  }
+
+  function resolveRoomCover(room) {
+    if (room && room.isFeaturedRoot) return '/assets/stage-cover.webp';
+    var seed = String((room && (room.slug || room.id)) || '0');
+    var h = 0;
+    for (var i = 0; i < seed.length; i++) {
+      h = ((h << 5) - h + seed.charCodeAt(i)) | 0;
+    }
+    return FALLBACK_COVERS[Math.abs(h) % FALLBACK_COVERS.length];
   }
 
   function toast(msg, isErr) {
@@ -107,8 +135,8 @@
     var isDark = THEME.get() === 'dark';
     var sun = $('themeIconSun');
     var moon = $('themeIconMoon');
-    if (sun) sun.hidden = !isDark;
-    if (moon) moon.hidden = isDark;
+    if (sun) sun.toggleAttribute('hidden', !isDark);
+    if (moon) moon.toggleAttribute('hidden', isDark);
     var btn = $('themeBtn');
     if (btn) btn.setAttribute('aria-label', tr(isDark ? 'themeToggleLight' : 'themeToggleDark'));
   }
@@ -180,12 +208,21 @@
     return fallbackName || planId;
   }
 
-  function statusPillInfo(st) {
-    if (st === 'active') return { cls: 'pill pill-ok', label: tr('statusActive') };
-    if (st === 'trial') return { cls: 'pill pill-accent', label: tr('statusTrial') };
-    if (st === 'grace') return { cls: 'pill pill-accent', label: tr('statusGrace') };
-    if (st === 'suspended') return { cls: 'pill pill-closed', label: tr('statusSuspended') };
-    return { cls: 'pill pill-closed', label: tr('statusExpired') };
+  function statusMarkInfo(st) {
+    if (st === 'active') return { tone: 'ok', label: tr('statusActive') };
+    if (st === 'trial') return { tone: 'accent', label: tr('statusTrial') };
+    if (st === 'grace') return { tone: 'accent', label: tr('statusGrace') };
+    if (st === 'suspended') return { tone: 'closed', label: tr('statusSuspended') };
+    return { tone: 'closed', label: tr('statusExpired') };
+  }
+
+  function makeStatusMark(tone, label) {
+    var wrap = el('span', 'status-mark is-' + tone);
+    var dot = el('span', 'status-dot is-' + tone);
+    dot.setAttribute('aria-hidden', 'true');
+    wrap.appendChild(dot);
+    wrap.appendChild(el('span', '', label));
+    return wrap;
   }
 
   function formatExpirySummary(room) {
@@ -199,6 +236,21 @@
     return base;
   }
 
+  function formatCompactExpiry(room) {
+    if (!room.expiresAt) return tr('portalExpiryLifetime');
+    var expMs = room.expiresAt < 1e12 ? room.expiresAt * 1000 : room.expiresAt;
+    var diffDays = Math.ceil((expMs - Date.now()) / 86400000);
+    if (diffDays > 0 && diffDays <= 3650) {
+      return tr('portalDaysLeft', { n: diffDays });
+    }
+    return tr('portalExpiryDate', { date: formatDate(expMs) });
+  }
+
+  function defaultCurrencyForLocale() {
+    var lang = I18N ? I18N.getLang() : 'zh';
+    return lang === 'zh' ? 'cny' : 'usd';
+  }
+
   function readUrlState() {
     var params = new URLSearchParams(window.location.search);
     var t = (params.get('tab') || '').toLowerCase();
@@ -206,8 +258,21 @@
     var rm = params.get('room') || '';
     if (rm) selectedRoomId = rm;
     highlightedPlanId = params.get('plan') || '';
-    if (params.get('checkout') === 'success' || params.get('session_id')) {
-      $('checkoutReturnBanner').hidden = false;
+
+    var cur = (params.get('currency') || '').toLowerCase();
+    if (cur === 'cny' || cur === 'usd') {
+      activeCurrency = cur;
+    } else {
+      activeCurrency = defaultCurrencyForLocale();
+    }
+
+    var sid = (params.get('session_id') || '').trim();
+    if (SESSION_ID_RE.test(sid)) {
+      pendingReturnSessionId = sid;
+      activeTab = 'billing';
+    } else if (params.get('checkout') === 'success') {
+      activeTab = 'billing';
+      showCheckoutBanner(tr('checkoutReturnBanner'), 'warn');
     }
   }
 
@@ -215,15 +280,43 @@
     try {
       var u = new URL(window.location.href);
       u.searchParams.set('tab', activeTab);
-      if (activeTab === 'billing' && selectedRoomId) {
-        u.searchParams.set('room', selectedRoomId);
+      if (activeTab === 'billing') {
+        if (selectedRoomId) u.searchParams.set('room', selectedRoomId);
+        else u.searchParams.delete('room');
+        u.searchParams.set('currency', activeCurrency);
       } else {
         u.searchParams.delete('room');
+        u.searchParams.delete('currency');
       }
       var nextUrl = u.pathname + u.search + u.hash;
-      if (push) window.history.pushState({ tab: activeTab, room: selectedRoomId }, '', nextUrl);
-      else window.history.replaceState({ tab: activeTab, room: selectedRoomId }, '', nextUrl);
+      if (push) window.history.pushState({ tab: activeTab, room: selectedRoomId, currency: activeCurrency }, '', nextUrl);
+      else window.history.replaceState({ tab: activeTab, room: selectedRoomId, currency: activeCurrency }, '', nextUrl);
     } catch (_) {}
+  }
+
+  function clearReturnQueryParams() {
+    try {
+      var u = new URL(window.location.href);
+      u.searchParams.delete('checkout');
+      u.searchParams.delete('session_id');
+      window.history.replaceState({ tab: activeTab, room: selectedRoomId, currency: activeCurrency }, '', u.pathname + u.search + u.hash);
+    } catch (_) {}
+  }
+
+  function syncCurrencyButtons() {
+    var btns = document.querySelectorAll('#billingCurrencySwitch .seg-btn');
+    for (var i = 0; i < btns.length; i++) {
+      var isAct = btns[i].getAttribute('data-currency') === activeCurrency;
+      btns[i].classList.toggle('active', isAct);
+      btns[i].setAttribute('aria-selected', isAct ? 'true' : 'false');
+    }
+  }
+
+  function setCurrency(next, push) {
+    activeCurrency = next === 'usd' ? 'usd' : 'cny';
+    syncCurrencyButtons();
+    if (push !== null) syncUrl(!!push);
+    renderPassCards();
   }
 
   function setTab(next, push) {
@@ -248,18 +341,44 @@
     }
   }
 
+  function showCheckoutBanner(msg, kind) {
+    var banner = $('checkoutReturnBanner');
+    if (!banner) return;
+    if (!msg) {
+      banner.hidden = true;
+      banner.textContent = '';
+      banner.className = 'auth-status-banner';
+      return;
+    }
+    banner.hidden = false;
+    banner.textContent = msg;
+    banner.className = 'auth-status-banner ' + (kind === 'ok' ? 'is-ok' : kind === 'err' ? 'is-error' : 'is-warn');
+  }
+
+  function showCheckoutError(msg) {
+    var box = $('checkoutErrorBox');
+    if (!box) return;
+    if (!msg) {
+      box.hidden = true;
+      box.textContent = '';
+      return;
+    }
+    box.hidden = false;
+    box.textContent = msg;
+  }
+
   function renderRoomsTab() {
     var grid = $('roomGrid');
     var empty = $('roomsEmpty');
-    var badge = $('roomsTabCount');
+    var countEl = $('roomsTabCount');
     var quotaSub = $('roomsQuotaSub');
     if (!grid) return;
 
     while (grid.firstChild) grid.removeChild(grid.firstChild);
 
-    if (badge) {
-      badge.hidden = rooms.length === 0;
-      badge.textContent = String(rooms.length);
+    if (countEl) {
+      countEl.hidden = rooms.length === 0;
+      countEl.textContent = String(rooms.length);
     }
     if (quotaSub) {
       quotaSub.textContent = tr('portalRoomsSub', { used: rooms.length, max: Math.max(maxRooms, rooms.length) });
@@ -275,48 +394,67 @@
       (function (room) {
         var card = el('article', 'room-card');
 
-        var head = el('div', 'room-card-head');
+        // Visual NetEase Room Cover Header
+        var coverRow = el('div', 'room-cover-row');
+
+        var sleeve = el('div', 'room-cover-sleeve');
+        sleeve.setAttribute('aria-hidden', 'true');
+        sleeve.appendChild(el('div', 'room-cover-disc'));
+        var coverImg = document.createElement('img');
+        coverImg.className = 'room-cover-img';
+        coverImg.src = resolveRoomCover(room);
+        coverImg.alt = '';
+        coverImg.width = 76;
+        coverImg.height = 76;
+        coverImg.loading = 'lazy';
+        coverImg.decoding = 'async';
+        sleeve.appendChild(coverImg);
+        coverRow.appendChild(sleeve);
+
         var titleCol = el('div', 'room-title-col');
         titleCol.appendChild(el('h3', 'room-name', room.stageName || room.slug));
         titleCol.appendChild(el('p', 'room-slug-line mono', '/r/' + room.slug));
-        head.appendChild(titleCol);
-        var st = statusPillInfo(room.status);
-        head.appendChild(el('span', st.cls, st.label));
-        card.appendChild(head);
 
-        var meta = el('div', 'room-meta-row tabular');
-        meta.appendChild(el('span', '', tr('portalPlanLabel') + ': ' + planDisplayName(room.planId, room.planName)));
-        meta.appendChild(el('span', '', formatExpirySummary(room)));
-        card.appendChild(meta);
+        var st = statusMarkInfo(room.status);
+        var statusLine = el('div', 'room-status-line tabular');
+        statusLine.appendChild(makeStatusMark(st.tone, st.label));
+        statusLine.appendChild(el('span', 'meta-sep', '·'));
+        statusLine.appendChild(el('span', '', formatCompactExpiry(room)));
+        titleCol.appendChild(statusLine);
 
-        // Quota bars
-        var quotas = el('div', 'quota-stack');
+        coverRow.appendChild(titleCol);
+        card.appendChild(coverRow);
+
+        // Compact 2-Column Quota Strip
+        var quotaRow = el('div', 'quota-row');
+
         var songPct = room.maxSongs > 0 ? Math.min(100, Math.round((room.songCount / room.maxSongs) * 100)) : 0;
-        var songWrap = el('div');
+        var songWrap = el('div', 'quota-mini');
         var songHead = el('div', 'quota-meter-head tabular');
         songHead.appendChild(el('span', '', tr('portalSongsQuota')));
-        songHead.appendChild(el('span', '', room.songCount + ' / ' + room.maxSongs));
+        songHead.appendChild(el('span', '', room.songCount + '/' + room.maxSongs));
         songWrap.appendChild(songHead);
         var songTrack = el('div', 'quota-track');
         var songFill = el('div', 'quota-fill' + (songPct >= 95 ? ' is-danger' : songPct <= 70 ? ' is-ok' : ''));
         songFill.style.width = songPct + '%';
         songTrack.appendChild(songFill);
         songWrap.appendChild(songTrack);
-        quotas.appendChild(songWrap);
+        quotaRow.appendChild(songWrap);
 
         var sheetPct = room.maxSheetsMb > 0 ? Math.min(100, Math.round((room.sheetsMb / room.maxSheetsMb) * 100)) : 0;
-        var sheetWrap = el('div');
+        var sheetWrap = el('div', 'quota-mini');
         var sheetHead = el('div', 'quota-meter-head tabular');
         sheetHead.appendChild(el('span', '', tr('portalSheetsQuota')));
-        sheetHead.appendChild(el('span', '', room.sheetsMb + ' / ' + room.maxSheetsMb + ' MB'));
+        sheetHead.appendChild(el('span', '', room.sheetsMb + '/' + room.maxSheetsMb + ' MB'));
         sheetWrap.appendChild(sheetHead);
         var sheetTrack = el('div', 'quota-track');
         var sheetFill = el('div', 'quota-fill' + (sheetPct >= 95 ? ' is-danger' : sheetPct <= 70 ? ' is-ok' : ''));
         sheetFill.style.width = sheetPct + '%';
         sheetTrack.appendChild(sheetFill);
         sheetWrap.appendChild(sheetTrack);
-        quotas.appendChild(sheetWrap);
-        card.appendChild(quotas);
+        quotaRow.appendChild(sheetWrap);
+
+        card.appendChild(quotaRow);
 
         // Lifecycle notice
         if (room.status === 'grace' || room.status === 'expired' || room.status === 'suspended') {
@@ -330,40 +468,45 @@
           card.appendChild(notice);
         }
 
-        // Actions
+        // Clean Actions: primary button pair + quiet hairline utility links
         var acts = el('div', 'room-actions');
-        var hostLink = el('a', 'btn btn-primary', tr('portalOpenHost'));
-        hostLink.href = '/r/' + encodeURIComponent(room.slug) + '/host';
-        acts.appendChild(hostLink);
 
-        var audLink = el('a', 'btn-sm', tr('portalOpenAudience'));
+        var primaryRow = el('div', 'room-actions-primary');
+        var hostLink = el('a', 'btn btn-primary room-act-btn', tr('portalOpenHost'));
+        hostLink.href = '/r/' + encodeURIComponent(room.slug) + '/host';
+        primaryRow.appendChild(hostLink);
+
+        var audLink = el('a', 'btn btn-ghost room-act-btn', tr('portalOpenAudience'));
         audLink.href = '/r/' + encodeURIComponent(room.slug);
         audLink.target = '_blank';
         audLink.rel = 'noopener';
-        acts.appendChild(audLink);
+        primaryRow.appendChild(audLink);
+        acts.appendChild(primaryRow);
 
-        var copyBtn = el('button', 'btn-sm', tr('portalCopyLink'));
+        var utilRow = el('div', 'room-actions-util');
+        var copyBtn = el('button', 'text-link-btn room-util-link', tr('portalCopyLink'));
         copyBtn.type = 'button';
         copyBtn.addEventListener('click', function () {
           copyText(window.location.origin + '/r/' + room.slug);
         });
-        acts.appendChild(copyBtn);
+        utilRow.appendChild(copyBtn);
 
-        var renewBtn = el('button', 'btn-sm accent', tr('portalRenewRoom'));
+        var renewBtn = el('button', 'text-link-btn room-util-link is-accent', tr('portalRenewRoom'));
         renewBtn.type = 'button';
         renewBtn.addEventListener('click', function () {
           selectedRoomId = room.id;
           setTab('billing', true);
         });
-        acts.appendChild(renewBtn);
+        utilRow.appendChild(renewBtn);
 
         if (!room.isFeaturedRoot) {
-          var delBtn = el('button', 'btn-sm danger', tr('portalDeleteRoom'));
+          var delBtn = el('button', 'text-link-btn room-util-link is-danger', tr('portalDeleteRoom'));
           delBtn.type = 'button';
           delBtn.addEventListener('click', function () { openDeleteModal(room); });
-          acts.appendChild(delBtn);
+          utilRow.appendChild(delBtn);
         }
 
+        acts.appendChild(utilRow);
         card.appendChild(acts);
         grid.appendChild(card);
       })(rooms[i]);
@@ -390,6 +533,23 @@
     return cur + ' ' + num;
   }
 
+  function svgCheckIcon() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'icon icon-sm pass-spec-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    var poly = document.createElementNS(ns, 'polyline');
+    poly.setAttribute('points', '20 6 9 17 4 12');
+    svg.appendChild(poly);
+    return svg;
+  }
+
   function renderBillingTab() {
     var sel = $('billingRoomSelect');
     var metaBox = $('billingRoomMeta');
@@ -399,6 +559,7 @@
     var isWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
     $('wechatNoticeBanner').hidden = !isWeChat;
 
+    syncCurrencyButtons();
     while (sel.firstChild) sel.removeChild(sel.firstChild);
     while (metaBox.firstChild) metaBox.removeChild(metaBox.firstChild);
 
@@ -421,9 +582,11 @@
       }
 
       if (current) {
-        var st = statusPillInfo(current.status);
-        metaBox.appendChild(el('span', st.cls, st.label));
+        var st = statusMarkInfo(current.status);
+        metaBox.appendChild(makeStatusMark(st.tone, st.label));
+        metaBox.appendChild(el('span', 'meta-sep', '·'));
         metaBox.appendChild(el('span', 'tabular', planDisplayName(current.planId, current.planName)));
+        metaBox.appendChild(el('span', 'meta-sep', '·'));
         metaBox.appendChild(el('span', 'tabular', formatExpirySummary(current)));
       }
     }
@@ -459,28 +622,41 @@
       (function (plan) {
         var isHi = highlightedPlanId ? plan.id === highlightedPlanId : plan.id === 'pass_90d';
         var card = el('article', 'pass-card' + (isHi ? ' is-highlighted' : ''));
-        card.appendChild(el('h4', 'plan-name', planDisplayName(plan.id, plan.nameEn)));
-        card.appendChild(el('p', 'plan-duration tabular', tr('planDaysLabel', { days: plan.durationDays })));
 
-        var lang = I18N ? I18N.getLang() : 'zh';
-        var primaryPrice = lang === 'zh'
-          ? formatMoney(plan.priceCnyCents, 'CNY')
-          : formatMoney(plan.priceUsdCents, 'USD');
-        var altPrice = lang === 'zh'
+        var head = el('div', 'pass-head');
+        head.appendChild(el('h4', 'pass-name', planDisplayName(plan.id, plan.nameEn)));
+        head.appendChild(el('p', 'pass-duration tabular', tr('planDaysLabel', { days: plan.durationDays })));
+        card.appendChild(head);
+
+        var primaryPrice = activeCurrency === 'usd'
           ? formatMoney(plan.priceUsdCents, 'USD')
           : formatMoney(plan.priceCnyCents, 'CNY');
+        var altPrice = activeCurrency === 'usd'
+          ? formatMoney(plan.priceCnyCents, 'CNY')
+          : formatMoney(plan.priceUsdCents, 'USD');
 
-        card.appendChild(el('div', 'pass-price-main tabular', primaryPrice));
-        card.appendChild(el('div', 'pass-price-sub tabular', altPrice));
+        var priceRow = el('div', 'pass-price-row tabular');
+        priceRow.appendChild(el('span', 'pass-price-main', primaryPrice));
+        priceRow.appendChild(el('span', 'pass-price-sub', altPrice));
+        card.appendChild(priceRow);
 
         var specs = el('ul', 'pass-specs');
-        specs.appendChild(el('li', '', tr('planSpecSongs', { n: plan.maxSongs })));
-        specs.appendChild(el('li', '', tr('planSpecSheets', { n: plan.maxSheetsMb })));
-        specs.appendChild(el('li', '', tr(plan.allowExport ? 'planSpecExportYes' : 'planSpecExportNo')));
+        var items = [
+          tr('planSpecRooms', { n: plan.maxRooms }),
+          tr('planSpecSongs', { n: plan.maxSongs }),
+          tr('planSpecSheets', { n: plan.maxSheetsMb }),
+          tr(plan.allowExport ? 'planSpecExportYes' : 'planSpecExportNo'),
+        ];
+        for (var s = 0; s < items.length; s++) {
+          var li = el('li', 'pass-spec-item');
+          li.appendChild(svgCheckIcon());
+          li.appendChild(el('span', '', items[s]));
+          specs.appendChild(li);
+        }
         card.appendChild(specs);
 
         if (stripeEnabled) {
-          var btn = el('button', 'btn ' + (isHi ? 'btn-primary' : 'btn-ghost') + ' full-width', tr('passPayBtn'));
+          var btn = el('button', 'btn ' + (isHi ? 'btn-primary' : 'btn-ghost') + ' full-width pass-cta', tr('passPayBtn'));
           btn.type = 'button';
           btn.disabled = rooms.length === 0;
           btn.addEventListener('click', function () { startCheckout(plan, btn); });
@@ -501,16 +677,20 @@
     if (mount) {
       while (mount.firstChild) mount.removeChild(mount.firstChild);
     }
-    $('embeddedCheckoutBox').hidden = true;
+    var box = $('embeddedCheckoutBox');
+    if (box) box.hidden = true;
   }
 
   function loadPaymentScript(scriptUrl) {
-    return new Promise(function (resolve, reject) {
-      if (typeof window.Stripe === 'function') {
-        resolve(window.Stripe);
-        return;
-      }
+    if (typeof window.Stripe === 'function') {
+      return Promise.resolve(window.Stripe);
+    }
+    if (stripeScriptPromise) {
+      return stripeScriptPromise;
+    }
+    stripeScriptPromise = new Promise(function (resolve, reject) {
       if (!scriptUrl || scriptUrl.indexOf('https://') !== 0) {
+        stripeScriptPromise = null;
         reject(new Error('invalid_script_url'));
         return;
       }
@@ -521,24 +701,109 @@
       var timer = setTimeout(function () {
         if (!done) {
           done = true;
+          stripeScriptPromise = null;
           reject(new Error('script_timeout'));
         }
-      }, 6000);
+      }, STRIPE_SCRIPT_TIMEOUT_MS);
       s.onload = function () {
         if (done) return;
         done = true;
         clearTimeout(timer);
-        if (typeof window.Stripe === 'function') resolve(window.Stripe);
-        else reject(new Error('stripe_missing'));
+        if (typeof window.Stripe === 'function') {
+          resolve(window.Stripe);
+        } else {
+          stripeScriptPromise = null;
+          reject(new Error('stripe_missing'));
+        }
       };
       s.onerror = function () {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        stripeScriptPromise = null;
         reject(new Error('script_error'));
       };
       document.head.appendChild(s);
     });
+    return stripeScriptPromise;
+  }
+
+  function stopCheckoutPoll() {
+    checkoutPollRunId += 1;
+    clearTimeout(checkoutPollTimer);
+    checkoutPollTimer = null;
+  }
+
+  function pollCheckoutStatus(sessionId) {
+    var cleanSid = String(sessionId || '').trim();
+    if (!SESSION_ID_RE.test(cleanSid)) return;
+
+    stopCheckoutPoll();
+    var runId = checkoutPollRunId;
+    var deadline = Date.now() + CHECKOUT_POLL_MAX_MS;
+
+    showCheckoutError('');
+    showCheckoutBanner(tr('checkoutReturnBanner'), 'warn');
+
+    function tick() {
+      if (runId !== checkoutPollRunId) return;
+      fetch('/api/account/checkout/status?session_id=' + encodeURIComponent(cleanSid), { credentials: 'same-origin' })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            return { ok: res.ok, status: res.status, data: data };
+          });
+        })
+        .then(function (r) {
+          if (runId !== checkoutPollRunId) return;
+
+          if (r.ok && r.data && r.data.fulfilled === true) {
+            stopCheckoutPoll();
+            clearReturnQueryParams();
+            var confirmedExpiry = r.data.room
+              ? formatExpirySummary(normalizeRoom(r.data.room))
+              : tr('portalExpiryLifetime');
+            var doneMsg = tr('checkoutConfirmedBanner', { expiry: confirmedExpiry });
+            showCheckoutBanner(doneMsg, 'ok');
+            toast(doneMsg);
+            Promise.all([loadRooms(), loadOrders()]);
+            return;
+          }
+
+          if (r.ok && r.data && r.data.stripeStatus === 'expired') {
+            stopCheckoutPoll();
+            clearReturnQueryParams();
+            showCheckoutBanner('', '');
+            showCheckoutError(tr('checkoutErrUnavailable'));
+            return;
+          }
+
+          if (r.status === 400 || r.status === 403 || r.status === 404) {
+            stopCheckoutPoll();
+            clearReturnQueryParams();
+            showCheckoutBanner('', '');
+            return;
+          }
+
+          if (Date.now() < deadline) {
+            checkoutPollTimer = setTimeout(tick, CHECKOUT_POLL_INTERVAL_MS);
+          } else {
+            stopCheckoutPoll();
+            showCheckoutBanner(tr('checkoutPendingTimeout'), 'warn');
+            Promise.all([loadRooms(), loadOrders()]);
+          }
+        })
+        .catch(function () {
+          if (runId !== checkoutPollRunId) return;
+          if (Date.now() < deadline) {
+            checkoutPollTimer = setTimeout(tick, CHECKOUT_POLL_INTERVAL_MS);
+          } else {
+            stopCheckoutPoll();
+            showCheckoutBanner(tr('checkoutPendingTimeout'), 'warn');
+          }
+        });
+    }
+
+    tick();
   }
 
   function startCheckout(plan, btn) {
@@ -550,13 +815,18 @@
     var origText = btn.textContent;
     btn.disabled = true;
     btn.textContent = tr('passCheckoutLoading');
+    showCheckoutError('');
     destroyEmbeddedCheckout();
 
     fetch('/api/account/checkout', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tenantId: target.id, planId: plan.id }),
+      body: JSON.stringify({
+        tenantId: target.id,
+        planId: plan.id,
+        currency: activeCurrency,
+      }),
     })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
@@ -565,40 +835,54 @@
       })
       .then(function (r) {
         if (!r.ok) {
-          toast((r.data && r.data.message) || tr('checkoutErrUnavailable'), true);
+          var errMsg = (r.data && r.data.message) || tr('checkoutErrUnavailable');
+          showCheckoutError(errMsg);
+          toast(errMsg, true);
           return;
         }
         var d = r.data || {};
         var pk = d.publishableKey || stripePublishableKey;
-        if (d.clientSecret && pk) {
-          var scriptUrl = d.stripeJsUrl || 'https://js.stripe.com/v3/';
-          return loadPaymentScript(scriptUrl)
-            .then(function (StripeCtor) {
-              var stripeObj = StripeCtor(pk);
-              return stripeObj.initEmbeddedCheckout({ clientSecret: d.clientSecret });
-            })
-            .then(function (checkout) {
-              embeddedCheckoutInstance = checkout;
-              $('embeddedCheckoutBox').hidden = false;
-              checkout.mount('#embeddedCheckoutMount');
-              $('embeddedCheckoutBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
-            })
-            .catch(function () {
-              if (d.checkoutUrl && d.checkoutUrl.indexOf('https://') === 0) {
-                window.location.assign(d.checkoutUrl);
-                return;
-              }
-              toast(tr('checkoutErrUnavailable'), true);
-            });
-        }
-        var redir = d.checkoutUrl || d.url || '';
-        if (redir && (redir.indexOf('https://') === 0 || redir.charAt(0) === '/')) {
-          window.location.assign(redir);
+        var sessionId = String(d.sessionId || '');
+        if (!d.clientSecret || !pk) {
+          showCheckoutError(tr('checkoutRetryHint'));
+          toast(tr('checkoutErrUnavailable'), true);
           return;
         }
-        toast(tr('checkoutErrUnavailable'), true);
+
+        // Strict Embedded Checkout mount (lazy-load js.stripe.com/v3/ with 15s China-4G timeout; zero redirect fallback)
+        var scriptUrl = d.stripeJsUrl || 'https://js.stripe.com/v3/';
+        return loadPaymentScript(scriptUrl)
+          .then(function (StripeCtor) {
+            var stripeObj = StripeCtor(pk);
+            return stripeObj.initEmbeddedCheckout({
+              clientSecret: d.clientSecret,
+              onComplete: function () {
+                destroyEmbeddedCheckout();
+                if (SESSION_ID_RE.test(sessionId)) {
+                  pollCheckoutStatus(sessionId);
+                } else {
+                  showCheckoutBanner(tr('checkoutReturnBanner'), 'warn');
+                  Promise.all([loadRooms(), loadOrders()]);
+                }
+              },
+            });
+          })
+          .then(function (checkout) {
+            embeddedCheckoutInstance = checkout;
+            showCheckoutError('');
+            $('embeddedCheckoutBox').hidden = false;
+            checkout.mount('#embeddedCheckoutMount');
+            var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            $('embeddedCheckoutBox').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+          })
+          .catch(function () {
+            destroyEmbeddedCheckout();
+            showCheckoutError(tr('checkoutRetryHint'));
+            toast(tr('checkoutErrUnavailable'), true);
+          });
       })
       .catch(function () {
+        showCheckoutError(tr('checkoutRetryHint'));
         toast(tr('authErrNetwork'), true);
       })
       .finally(function () {
@@ -638,7 +922,7 @@
 
       var stCell = document.createElement('td');
       var st = String(o.status || 'paid').toLowerCase();
-      var stCls = st === 'paid' ? 'pill pill-ok' : st === 'pending' ? 'pill pill-accent' : 'pill pill-closed';
+      var tone = st === 'paid' ? 'ok' : st === 'pending' ? 'accent' : 'closed';
       var stKey = st === 'paid'
         ? 'orderStatusPaid'
         : st === 'pending'
@@ -646,7 +930,7 @@
           : st === 'refunded'
             ? 'orderStatusRefunded'
             : 'orderStatusFailed';
-      stCell.appendChild(el('span', stCls, tr(stKey)));
+      stCell.appendChild(makeStatusMark(tone, tr(stKey)));
       row.appendChild(stCell);
       tbody.appendChild(row);
     }
@@ -787,6 +1071,7 @@
   }
 
   function signOut() {
+    stopCheckoutPoll();
     fetch('/api/auth/sign-out', {
       method: 'POST',
       credentials: 'same-origin',
@@ -888,6 +1173,15 @@
         setTab(btn.getAttribute('data-tab'), true);
       });
     })(tabBtns[i]);
+  }
+
+  var currBtns = document.querySelectorAll('#billingCurrencySwitch .seg-btn');
+  for (var c = 0; c < currBtns.length; c++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        setCurrency(btn.getAttribute('data-currency'), true);
+      });
+    })(currBtns[c]);
   }
 
   $('openCreateRoomBtn').addEventListener('click', openCreateModal);
@@ -1089,6 +1383,7 @@
     var params = new URLSearchParams(window.location.search);
     readUrlState();
     var t = (params.get('tab') || '').toLowerCase();
+    syncCurrencyButtons();
     setTab(VALID_TABS.indexOf(t) !== -1 ? t : activeTab, null);
   }
 
@@ -1129,6 +1424,11 @@
       renderAccountTab();
       setTab(activeTab, null);
       Promise.all([loadPlans(), loadRooms(), loadTemplates(), loadOrders()]);
+      if (pendingReturnSessionId) {
+        var sidToPoll = pendingReturnSessionId;
+        pendingReturnSessionId = '';
+        pollCheckoutStatus(sidToPoll);
+      }
     })
     .catch(function () {
       toast(tr('authErrNetwork'), true);

@@ -5,7 +5,7 @@
   var I18N = window.SR_I18N;
   var THEME = window.SR_THEME;
 
-  var PLAN_ORDER = ['trial', 'pass_30d', 'pass_90d', 'pass_365d'];
+  var PAID_PLAN_ORDER = ['pass_30d', 'pass_90d', 'pass_365d'];
   var plans = [];
   var plansLoaded = false;
   var plansError = false;
@@ -79,10 +79,16 @@
     var isDark = THEME.get() === 'dark';
     var sun = $('themeIconSun');
     var moon = $('themeIconMoon');
-    if (sun) sun.hidden = !isDark;
-    if (moon) moon.hidden = isDark;
+    if (sun) sun.toggleAttribute('hidden', !isDark);
+    if (moon) moon.toggleAttribute('hidden', isDark);
     var btn = $('themeBtn');
     if (btn) btn.setAttribute('aria-label', tr(isDark ? 'themeToggleLight' : 'themeToggleDark'));
+  }
+
+  function updateNavScroll() {
+    var nav = $('editorialNav');
+    if (!nav) return;
+    nav.classList.toggle('is-scrolled', window.scrollY > 32);
   }
 
   function readCurrencyFromUrl() {
@@ -198,15 +204,16 @@
       return;
     }
 
+    // 3 balanced paid passes (pass_30d, pass_90d, pass_365d); 14-day free trial lives cleanly in .trial-ribbon
     var visible = plans.filter(function (p) {
       if (!p.active) return false;
-      if (p.id === 'lifetime' && p.priceCnyCents === 0 && p.priceUsdCents === 0) return false;
-      return true;
+      if (p.id === 'trial' || p.id === 'lifetime') return false;
+      return PAID_PLAN_ORDER.indexOf(p.id) !== -1 || (p.priceCnyCents > 0 || p.priceUsdCents > 0);
     });
 
     visible.sort(function (a, b) {
-      var ia = PLAN_ORDER.indexOf(a.id);
-      var ib = PLAN_ORDER.indexOf(b.id);
+      var ia = PAID_PLAN_ORDER.indexOf(a.id);
+      var ib = PAID_PLAN_ORDER.indexOf(b.id);
       if (ia === -1 && ib === -1) return a.durationDays - b.durationDays;
       if (ia === -1) return 1;
       if (ib === -1) return -1;
@@ -215,8 +222,8 @@
 
     for (var i = 0; i < visible.length; i++) {
       (function (plan) {
-        var isFeatured = plan.id === 'pass_90d' || plan.id === 'pass_365d';
-        var card = el('article', 'plan-card' + (plan.id === 'pass_90d' ? ' plan-featured' : ''));
+        var isFeatured = plan.id === 'pass_90d';
+        var card = el('article', 'plan-card' + (isFeatured ? ' plan-featured' : ''));
 
         var head = el('div', 'plan-head');
         head.appendChild(el('h3', 'plan-name', planDisplayName(plan)));
@@ -227,11 +234,7 @@
         card.appendChild(head);
 
         var priceBlock = el('div', 'plan-price-block tabular');
-        var isFree = plan.priceCnyCents <= 0 && plan.priceUsdCents <= 0;
-        if (isFree) {
-          priceBlock.appendChild(el('div', 'plan-price-main', tr('planFreeLabel')));
-          priceBlock.appendChild(el('div', 'plan-price-alt', '\u00a50 / $0'));
-        } else if (activeCurrency === 'usd') {
+        if (activeCurrency === 'usd') {
           priceBlock.appendChild(el('div', 'plan-price-main', formatAmount(plan.priceUsdCents, 'usd')));
           priceBlock.appendChild(el('div', 'plan-price-alt', formatAmount(plan.priceCnyCents, 'cny')));
         } else {
@@ -256,15 +259,10 @@
         }
         card.appendChild(list);
 
-        var cta = el('a', 'btn plan-cta ' + (plan.id === 'trial' || plan.id === 'pass_90d' ? 'btn-primary' : 'btn-ghost'));
-        if (plan.id === 'trial') {
-          cta.href = '/register';
-          cta.textContent = tr('planCtaTrial');
-        } else {
-          var nextTarget = '/app?tab=billing&plan=' + encodeURIComponent(plan.id);
-          cta.href = '/register?next=' + encodeURIComponent(nextTarget);
-          cta.textContent = tr('planCtaBuy');
-        }
+        var cta = el('a', 'btn plan-cta ' + (isFeatured ? 'btn-primary' : 'btn-ghost'));
+        var nextTarget = '/app?tab=billing&plan=' + encodeURIComponent(plan.id) + '&currency=' + encodeURIComponent(activeCurrency);
+        cta.href = '/register?next=' + encodeURIComponent(nextTarget);
+        cta.textContent = tr('planCtaBuy');
         cta.addEventListener('click', function () {
           fireViewItem(plan);
           fireFlywheel('pricing_plan_cta');
@@ -327,9 +325,13 @@
   if (heroStartCta) {
     heroStartCta.addEventListener('click', function () { fireFlywheel('landing_hero_cta'); });
   }
-  var heroLoginCta = $('heroLoginCta');
-  if (heroLoginCta) {
-    heroLoginCta.addEventListener('click', function () { fireFlywheel('landing_login_cta'); });
+  var heroDemoLink = $('heroDemoLink');
+  if (heroDemoLink) {
+    heroDemoLink.addEventListener('click', function () { fireFlywheel('landing_demo_link'); });
+  }
+  var trialRibbonCta = $('trialRibbonCta');
+  if (trialRibbonCta) {
+    trialRibbonCta.addEventListener('click', function () { fireFlywheel('landing_trial_ribbon'); });
   }
 
   if (I18N && typeof I18N.bindSwitcher === 'function') {
@@ -349,10 +351,12 @@
   window.addEventListener('popstate', function () {
     hydrateStateFromUrl();
   });
+  window.addEventListener('scroll', updateNavScroll, { passive: true });
 
   // Boot
   applyI18n();
   hydrateStateFromUrl();
+  updateNavScroll();
   loadPlans();
 
   if (window.location.pathname === '/pricing') {

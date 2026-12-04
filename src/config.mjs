@@ -299,10 +299,20 @@ export function loadConfig(env = process.env) {
       .filter(Boolean)
   );
 
-  const stripePaymentMethods = cleanEnv(env.STRIPE_PAYMENT_METHODS || 'card,alipay,wechat_pay', 128)
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+  const rawStripeMethods = cleanEnv(env.STRIPE_PAYMENT_METHODS, 128).toLowerCase();
+  const stripePaymentMethodsAuto = !rawStripeMethods || rawStripeMethods === 'auto' || rawStripeMethods === 'dynamic';
+  const stripePaymentMethods = stripePaymentMethodsAuto
+    ? []
+    : rawStripeMethods
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+  const stripeCheckoutUiMode = cleanEnv(env.STRIPE_CHECKOUT_UI_MODE, 32).toLowerCase() === 'hosted'
+    ? 'hosted'
+    : 'embedded';
+  const stripeApiVersion = cleanEnv(env.STRIPE_API_VERSION, 48) || '2026-04-22.dahlia';
+  const stripeSecretKey = cleanEnv(env.STRIPE_SECRET_KEY, 256);
+  const stripePublishableKey = cleanEnv(env.STRIPE_PUBLISHABLE_KEY, 256);
 
   return {
     rootDir: ROOT_DIR,
@@ -361,12 +371,18 @@ export function loadConfig(env = process.env) {
       notifyWebhookSecret: cleanEnv(env.NOTIFY_WEBHOOK_SECRET, 256),
     },
     stripe: {
-      secretKey: cleanEnv(env.STRIPE_SECRET_KEY, 256),
-      publishableKey: cleanEnv(env.STRIPE_PUBLISHABLE_KEY, 256),
+      secretKey: stripeSecretKey,
+      publishableKey: stripePublishableKey,
       webhookSecret: cleanEnv(env.STRIPE_WEBHOOK_SECRET, 256),
       paymentMethods: stripePaymentMethods,
+      paymentMethodsMode: stripePaymentMethodsAuto ? 'auto' : 'explicit',
+      checkoutUiMode: stripeCheckoutUiMode,
+      apiVersion: stripeApiVersion,
       currency: (cleanEnv(env.STRIPE_CURRENCY, 8) || 'usd').toLowerCase(),
-      enabled: Boolean(cleanEnv(env.STRIPE_SECRET_KEY, 256)),
+      enabled: Boolean(
+        stripeSecretKey &&
+        (stripeCheckoutUiMode === 'hosted' || stripePublishableKey)
+      ),
     },
     turnstile: {
       siteKey: cleanEnv(env.TURNSTILE_SITE_KEY, 128),

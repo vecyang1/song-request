@@ -77,6 +77,7 @@ export function createAccountRoutes(ctx) {
         plans,
         stripeEnabled: Boolean(config.stripe?.enabled),
         stripePublishableKey: config.stripe?.publishableKey || '',
+        stripeCheckoutUiMode: config.stripe?.checkoutUiMode || 'embedded',
         currency: (config.stripe?.currency || 'usd').toUpperCase(),
       });
       return true;
@@ -342,13 +343,18 @@ export function createAccountRoutes(ctx) {
       }
 
       const planId = clean(String(body.planId || ''), 32);
-      const uiMode = body.uiMode === 'hosted' ? 'hosted' : 'embedded';
+      const uiMode = body.uiMode === 'hosted'
+        ? 'hosted'
+        : (body.uiMode === 'embedded' ? 'embedded' : (config.stripe?.checkoutUiMode || 'embedded'));
+      const rawCurrency = clean(String(body.currency || ''), 8).toLowerCase();
+      const currency = rawCurrency === 'cny' || rawCurrency === 'usd' ? rawCurrency : undefined;
       const result = await services.billing.createStripeCheckout({
         tenant: resolved.tenant,
         user: sess.user,
         planId,
         origin: audienceOrigin(req, config),
         uiMode,
+        currency,
       });
 
       if (!result.ok) {
@@ -367,6 +373,56 @@ export function createAccountRoutes(ctx) {
       });
 
       json(res, 200, result);
+      return true;
+    }
+
+    if (pathname === '/api/account/checkout/status' && method === 'GET') {
+      const sessionId = clean(String(url.searchParams.get('session_id') || ''), 128);
+      if (!/^cs_(live|test)_[A-Za-z0-9_]+$/.test(sessionId)) {
+        json(res, 400, { error: 'invalid_session_id', message: '无效的支付会话标识' });
+        return true;
+      }
+      const order = repos.billing.getOrderByExternalId(sessionId);
+      if (!order) {
+        json(res, 404, { error: 'order_not_found', message: '未找到对应订单' });
+        return true;
+      }
+      const tenant = repos.tenants.getById(order.tenantId);
+      const isMine = order.userId === sess.user.id ||
+        (tenant && tenant.ownerUserId && tenant.ownerUserId === sess.user.id) ||
+        sess.isPlatformOwner;
+      if (!isMine) {
+        services.telemetry?.recordSignal?.('cross_tenant_idor', {
+          actorId: sess.user.id,
+          pathname,
+          reason: `checkout_status_foreign:${order.tenantId}`,
+        });
+        json(res, 403, { error: 'forbidden', message: '无权查看该订单状态' });
+        return true;
+      }
+      const st = await services.billing.getStripeCheckoutStatus({ sessionId, order });
+      json(res, st.status || 200, {
+        ok: true,
+        sessionId,
+        fulfilled: Boolean(st.fulfilled),
+        orderStatus: st.orderStatus || order.status,
+        stripeStatus: st.stripeStatus ?? null,
+        paymentStatus: st.paymentStatus ?? (order.status === 'paid' ? 'paid' : 'unpaid'),
+        order: {
+          id: order.id,
+          tenantId: order.tenantId,
+          planId: order.planId,
+          amountCents: order.amountCents,
+          currency: order.currency,
+          status: order.status,
+          paymentChannel: order.paymentChannel,
+          periodStart: order.periodStart,
+          periodEnd: order.periodEnd,
+          createdAt: order.createdAt,
+          updatedAt: order.updatedAt,
+        },
+        room: tenant ? serializeRoomSummary(tenant) : null,
+      });
       return true;
     }
 

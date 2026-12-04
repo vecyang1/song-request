@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-04
+
+### Features
+- **NetEase Cloud Music × Dali Warm Daylight Redesign**: Overhauled Audience Stage (`/`, `/r/:slug`), Host Console (`/host`, `/r/:slug/host`), Landing & Pricing (`/start`, `/pricing`), Auth (`/login`, `/register`), Singer Workspace (`/app`), Platform Admin (`/platform`), and Privacy (`/privacy`) while preserving the Dali Warm Daylight and Dark Stage color palettes verbatim in `public/tokens.css`.
+- **Self-Hosted Acoustic & Vinyl Visual Pack**: Added 11 self-hosted WebP assets in `public/assets/` (`< 500 KB` total) powering full-bleed stage photography, editorial stories, vinyl sleeve covers, and deterministic genre mood thumbnails with `Cache-Control: public, max-age=604800` (and `immutable` on versioned requests).
+- **Live Stripe Embedded Checkout (`embedded_page`) & Dynamic CNY/USD Payments**: Updated billing service to `ui_mode=embedded_page` with pinned API version `2026-04-22.dahlia`, dynamic payment methods (`auto` across Card, Apple Pay, Google Pay, Link, Alipay, WeChat Pay), per-checkout CNY/USD currency matching, read-only IDOR-guarded status readback (`GET /api/account/checkout/status`), and client-side `onComplete` + `return_url` polling with strict embedded fail-closed UX.
+
+### Fixes
+- **Atomic Dark Stage Theme Switching & SVG Icon Toggle**: Suppressed cross-theme CSS color transitions during theme toggles (`public/theme.js`, `public/style.css`) so solid amber/green CTA buttons and active language controls render crisp `#0b0b0f` contrast on the first frame without mid-transition grey flashes, and switched Sun/Moon `<svg>` icon visibility to `toggleAttribute('hidden', ...)`.
+- **Mobile Host Tabs & Privacy Meta Hygiene**: Converted `/host` mobile 6-tab bar to a single-row horizontally scrollable underline strip (`<= 560px`) and removed duplicate static `sr-analytics` meta tag from `public/privacy.html`.
+
 ## [3.0.0] - 2026-12-04
 
 ### Features

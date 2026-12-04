@@ -26,8 +26,8 @@
     var sun = $('themeIconSun');
     var moon = $('themeIconMoon');
     var btn = $('themeBtn');
-    if (sun) sun.hidden = !isDark;
-    if (moon) moon.hidden = isDark;
+    if (sun) sun.toggleAttribute('hidden', !isDark);
+    if (moon) moon.toggleAttribute('hidden', isDark);
     if (btn) btn.setAttribute('aria-label', t(isDark ? 'themeToggleLight' : 'themeToggleDark'));
   }
 

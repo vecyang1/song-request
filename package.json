@@ -1,6 +1,6 @@
 {
   "name": "song-request",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "type": "module",
   "description": "Multi-tenant live busking QR song-request & performer stage companion platform with daylight-first dual themes, fair round-robin queue, ChordPro transposer, private guitar sheet viewer, and built-in analytics",

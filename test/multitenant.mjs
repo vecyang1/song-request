@@ -18,6 +18,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { loadConfig } from '../src/config.mjs';
+import { createBillingService } from '../src/services/billing.mjs';
 
 const DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = Number(process.env.MT_PORT) || 4011;
@@ -509,6 +511,123 @@ try {
   ok('Stripe webhook fulfills pass_90d idempotently (handled=true, then alreadyFulfilled=true)',
     goodWh1.status === 200 && goodWh1Json.handled === true && goodWh1Json.alreadyFulfilled === false &&
     goodWh2.status === 200 && goodWh2Json.alreadyFulfilled === true
+  );
+
+  // Checkout status readback endpoint (400 malformed / 404 unknown / 403 cross-tenant IDOR / 200 owner)
+  // Note: Bob triggered recon-guard auto-suspend in [3] via 4 IDOR probes, so verify readback with Alice + fresh Carol.
+  const aliceStripePayload = JSON.stringify({
+    id: 'evt_test_alice_002',
+    type: 'checkout.session.completed',
+    data: {
+      object: {
+        id: 'cs_live_test_alice_002',
+        payment_status: 'paid',
+        amount_total: 500,
+        currency: 'usd',
+        payment_method_types: ['card'],
+        metadata: {
+          tenant_id: tenantAId,
+          user_id: alice.res.data.user.id,
+          plan_id: 'pass_30d',
+        },
+      },
+    },
+  });
+  await fetch(`${BASE}/api/webhooks/stripe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'stripe-signature': signStripeWebhook(aliceStripePayload) },
+    body: aliceStripePayload,
+  });
+  const carol = await registerUser('carol@example.com', 'Password123!', 'Carol');
+  const stBad = await reqJson('GET', `${BASE}/api/account/checkout/status?session_id=not_a_session`, undefined, { Cookie: alice.cookie });
+  const stMiss = await reqJson('GET', `${BASE}/api/account/checkout/status?session_id=cs_test_does_not_exist`, undefined, { Cookie: alice.cookie });
+  const stForeign = await reqJson('GET', `${BASE}/api/account/checkout/status?session_id=cs_live_test_alice_002`, undefined, { Cookie: carol.cookie });
+  const stOwner = await reqJson('GET', `${BASE}/api/account/checkout/status?session_id=cs_live_test_alice_002`, undefined, { Cookie: alice.cookie });
+  ok('GET /api/account/checkout/status enforces 400/404/403-IDOR and returns 200 fulfilled readback for owner',
+    stBad.status === 400 &&
+    stMiss.status === 404 &&
+    stForeign.status === 403 &&
+    stOwner.status === 200 &&
+    stOwner.data.fulfilled === true &&
+    stOwner.data.paymentStatus === 'paid' &&
+    stOwner.data.order?.planId === 'pass_30d' &&
+    stOwner.data.room?.planId === 'pass_30d',
+    JSON.stringify({ stBad: stBad.status, stMiss: stMiss.status, stForeign: stForeign.status, stOwner: stOwner.data })
+  );
+
+  // Deterministic Embedded Checkout contract tests (ui_mode=embedded_page, Dynamic PM auto, explicit wechat_pay web opt, CNY currency)
+  const capturedStripeReqs = [];
+  const fakeFetch = async (url, init) => {
+    capturedStripeReqs.push({ url, headers: init?.headers || {}, body: new URLSearchParams(init?.body || '') });
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          id: `cs_test_contract_${capturedStripeReqs.length}`,
+          client_secret: `cs_test_secret_${capturedStripeReqs.length}`,
+          status: 'open',
+          payment_status: 'unpaid',
+          ui_mode: 'embedded_page',
+        };
+      },
+    };
+  };
+  const stubBillingRepo = {
+    getPlan: (id) => (id === 'pass_30d' ? { id: 'pass_30d', nameEn: '30-Day Pass', durationDays: 30, priceUsdCents: 500, priceCnyCents: 2900, active: true } : null),
+    createPendingOrder: (o) => ({ id: 'ord_stub_1', ...o, status: 'pending' }),
+  };
+  const cfgAuto = loadConfig({
+    STRIPE_SECRET_KEY: 'sk_test_stub',
+    STRIPE_PUBLISHABLE_KEY: 'pk_test_stub',
+    STRIPE_PAYMENT_METHODS: 'auto',
+    STRIPE_CHECKOUT_UI_MODE: 'embedded',
+  });
+  const svcAuto = createBillingService({ config: cfgAuto, billingRepo: stubBillingRepo, fetchImpl: fakeFetch });
+  const chkAuto = await svcAuto.createStripeCheckout({
+    tenant: { id: 't_demo', slug: 'demo', rentalStatus: 'trial' },
+    user: { id: 'u_demo', email: 'singer@example.com' },
+    planId: 'pass_30d',
+    origin: 'https://song.example.com',
+  });
+  const reqAuto = capturedStripeReqs[0];
+  ok('Embedded Checkout (auto) sends ui_mode=embedded_page, Stripe-Version, return_url, omits payment_method_types & hosted URLs',
+    chkAuto.ok === true &&
+    chkAuto.mode === 'embedded' &&
+    chkAuto.uiMode === 'embedded' &&
+    chkAuto.checkoutUrl === null &&
+    Boolean(chkAuto.clientSecret) &&
+    reqAuto.body.get('ui_mode') === 'embedded_page' &&
+    reqAuto.body.get('redirect_on_completion') === 'if_required' &&
+    (reqAuto.body.get('return_url') || '').includes('{CHECKOUT_SESSION_ID}') &&
+    !reqAuto.body.has('success_url') &&
+    !reqAuto.body.has('cancel_url') &&
+    !reqAuto.body.has('payment_method_types[0]') &&
+    Boolean(reqAuto.headers['Stripe-Version'])
+  );
+
+  const cfgExplicit = loadConfig({
+    STRIPE_SECRET_KEY: 'sk_test_stub',
+    STRIPE_PUBLISHABLE_KEY: 'pk_test_stub',
+    STRIPE_PAYMENT_METHODS: 'card,alipay,wechat_pay',
+  });
+  const svcExplicit = createBillingService({ config: cfgExplicit, billingRepo: stubBillingRepo, fetchImpl: fakeFetch });
+  const chkCny = await svcExplicit.createStripeCheckout({
+    tenant: { id: 't_demo', slug: 'demo', rentalStatus: 'trial' },
+    user: { id: 'u_demo', email: 'singer@example.com' },
+    planId: 'pass_30d',
+    origin: 'https://song.example.com',
+    currency: 'cny',
+  });
+  const reqExplicit = capturedStripeReqs[1];
+  ok('Embedded Checkout (explicit wechat_pay + CNY) attaches payment_method_options[wechat_pay][client]=web and 2900 fen',
+    chkCny.ok === true &&
+    chkCny.currency === 'CNY' &&
+    chkCny.amountCents === 2900 &&
+    reqExplicit.body.get('payment_method_types[2]') === 'wechat_pay' &&
+    reqExplicit.body.get('payment_method_options[wechat_pay][client]') === 'web' &&
+    reqExplicit.body.get('line_items[0][price_data][currency]') === 'cny' &&
+    reqExplicit.body.get('line_items[0][price_data][unit_amount]') === '2900'
   );
 
   // Suspend & unsuspend via /api/platform/tenants/:id
